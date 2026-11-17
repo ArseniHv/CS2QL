@@ -82,7 +82,7 @@ Costs: a wikitext parser, resolving team shortcodes such as `tl` and `vpp`, and 
 | Matches with no map rows | 5,373 |
 | Map pool seen | Ancient, Mirage, Nuke, Dust2, Inferno, Anubis, Overpass, Vertigo, Train, Cache |
 
-The Kaggle row count in `CLAUDE.md` ("5,903 matches and 12,235 maps") was from an older version. v9 is larger, but under half its matches have complete map data.
+The row count in the project's earlier notes ("5,903 matches and 12,235 maps") came from an older version. v9 is larger, but under half its matches have complete map data.
 
 ## Traps found
 

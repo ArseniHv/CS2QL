@@ -47,3 +47,6 @@ The author prefers to hide early work. The cost is that the repo link in the Liq
 
 ## 2026-11-17: One branch and one PR per milestone, merge commits, milestone tags
 Each milestone gets a branch and a PR into `main`, merged with a merge commit and tagged `m0` to `m8`. PRs give GitHub Actions a place to run from Milestone 2 on, and they leave a readable record of each step for the portfolio. Rejected: committing straight to `main`, which mixes half-done work into the default branch. Also rejected: squash merges, which hide the step-by-step commits.
+
+## 2026-11-17: CLAUDE.md is untracked and removed from history
+`CLAUDE.md` holds working notes for the coding assistant, not project documentation, and the author doesn't want it published. It's gitignored and removed from all commits with `git filter-branch`, while the repo is private and only three commits long. Anything readers need moves to tracked docs; the reference results went to `docs/reference-results.md`. Rejected: leaving it in history, because it would become public at launch.
