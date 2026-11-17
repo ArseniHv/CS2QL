@@ -121,3 +121,20 @@ Built 2026-11-17 from 4,651 pages. Parsing found 74,138 matches.
 ## Current version: `lp_cdb1a611b566`
 
 The same series as `lp_1af15d470c5f`, plus 103,831 Elo ratings in `team_strength` (established teams only), with `strength` set to "elo", `elo` set to true, and the Elo settings in `dataset_versions.capabilities`. The ratings are part of the hash, so this is a new version.
+
+## Prototype source
+
+The prototype CSV (`data/map_picks_last6m_top50.csv`: bo3.gg data, Mar to Sep 2025, research and tests only) loads through the same loader. It exists so the product can reproduce `docs/reference-results.md`.
+
+```powershell
+gradlew.bat :ingest:run --args="prototype"
+```
+
+- **Rules:** the reference rules, ported from `research/m1/prototype.py`. `map_order` is a veto step and becomes play order. Picks and the decider go into `maps.picker_team_id` and `veto_steps`. Teams are identified by name.
+- **Strength:** the source's rank, stored as `-rank`, with capabilities strength "rank" and elo false. So `stronger` works on it, but `control strength` is rejected.
+- **No times:** same-day series are ordered by `match_id`.
+- **Version `prototype_738eb0d2f77d`:**
+  - 1,032 matches from 2,412 rows, giving 1,007 series: BO1 87, BO3 904, BO5 16.
+  - 25 rejected, with the same reasons and counts as the Python loader.
+  - 185 teams and 2,014 rank ratings.
+- **The check:** `ReferenceResultsTest` loads it into PostgreSQL 18 through Testcontainers, runs the SQL of Q01, Q02, Q03, Q04, Q07, Q08, Q10, Q11 and Q12 from `docs/examples.md`, plus a formats-and-deciders query, and compares every number with the reference. All 10 checks pass.

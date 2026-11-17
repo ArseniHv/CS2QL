@@ -162,3 +162,8 @@ Rejected:
 - Tuning on the test window.
 
 Known gap: BO3 series chances from p²(3 − 2p) overstate the favourite by about 2 points (66.5% expected, 64.5% observed), because maps aren't independent. Milestone 5 must correct or flag this. Details: `docs/elo.md`.
+
+## 2026-11-17: The reference check runs on the Java-loaded prototype, locally only
+The prototype CSV goes through the same Java loader as Liquipedia (`PrototypeIngest`, the reference rules, picks into `maps` and `veto_steps`, rank as strength). `ReferenceResultsTest` runs the hand-written SQL straight from `docs/examples.md`, so the docs and the check can't drift apart. The CSV is bo3.gg data and can't be committed, so the test skips itself where the file is missing, which includes CI. Rejected:
+- Committing the CSV or an extract: that would redistribute data we have no right to share.
+- Keeping the check only in the Python runner: the point is that the product's own ingest reproduces the numbers.

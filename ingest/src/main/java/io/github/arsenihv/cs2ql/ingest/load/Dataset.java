@@ -58,7 +58,7 @@ public record Dataset(String source, SortedMap<String, EventInfo> events, Sorted
         List<SeriesRecord> out = new ArrayList<>(series);
         out.sort(Comparator.comparing(SeriesRecord::playedOn)
                 .thenComparing(SeriesRecord::startsAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(SeriesRecord::event)
+                .thenComparing(SeriesRecord::event, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(SeriesRecord::sourceId));
         return out;
     }
@@ -79,7 +79,11 @@ public record Dataset(String source, SortedMap<String, EventInfo> events, Sorted
                         + s.winner());
                 for (SeriesRecord.MapRecord m : s.maps()) {
                     update(md, "map|" + m.number() + "|" + m.name() + "|" + m.played() + "|" + m.decider() + "|"
-                            + m.winner() + "|" + m.roundsA() + "|" + m.roundsB());
+                            + m.winner() + "|" + m.roundsA() + "|" + m.roundsB()
+                            + (m.picker() == null ? "" : "|picker=" + m.picker()));
+                }
+                for (SeriesRecord.VetoStep v : s.veto()) {
+                    update(md, "veto|" + v.step() + "|" + v.team() + "|" + v.action() + "|" + v.map());
                 }
             }
             strength.stream()
@@ -95,7 +99,7 @@ public record Dataset(String source, SortedMap<String, EventInfo> events, Sorted
 
     /** Schema name for this version: the source prefix plus the first 12 hex digits of the hash. */
     public String schemaName() {
-        String prefix = source.equals("liquipedia") ? "lp" : source.replaceAll("[^a-z0-9]", "");
+        String prefix = source.equals("liquipedia") ? "lp" : source.replaceAll("[^a-z0-9]", "");  // e.g. "prototype"
         return prefix + "_" + hash().substring(0, 12);
     }
 

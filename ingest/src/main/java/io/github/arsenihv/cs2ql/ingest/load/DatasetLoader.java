@@ -146,13 +146,15 @@ public final class DatasetLoader {
              PreparedStatement maps = c.prepareStatement("""
                      INSERT INTO maps (series_id, number, map_name, played, picker_team_id, is_decider, winner_id,
                                        score_a, score_b)
-                     VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)""")) {
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""");
+             PreparedStatement veto = c.prepareStatement(
+                     "INSERT INTO veto_steps (series_id, step, team_id, action, map_name) VALUES (?, ?, ?, ?, ?)")) {
             int id = 0;
             for (SeriesRecord s : d.orderedSeries()) {
                 id++;
                 ids.put(s.sourceId(), id);
                 series.setInt(1, id);
-                series.setInt(2, events.get(s.event()));
+                series.setObject(2, s.event() == null ? null : events.get(s.event()), Types.INTEGER);
                 series.setString(3, s.format());
                 series.setDate(4, Date.valueOf(s.playedOn()));
                 series.setInt(5, id);
@@ -168,19 +170,30 @@ public final class DatasetLoader {
                     maps.setInt(2, m.number());
                     maps.setString(3, m.name());
                     maps.setBoolean(4, m.played());
-                    maps.setBoolean(5, m.decider());
-                    maps.setObject(6, m.winner() == null ? null : teams.get(m.winner()), Types.INTEGER);
-                    maps.setObject(7, m.roundsA(), Types.INTEGER);
-                    maps.setObject(8, m.roundsB(), Types.INTEGER);
+                    maps.setObject(5, m.picker() == null ? null : teams.get(m.picker()), Types.INTEGER);
+                    maps.setBoolean(6, m.decider());
+                    maps.setObject(7, m.winner() == null ? null : teams.get(m.winner()), Types.INTEGER);
+                    maps.setObject(8, m.roundsA(), Types.INTEGER);
+                    maps.setObject(9, m.roundsB(), Types.INTEGER);
                     maps.addBatch();
+                }
+                for (SeriesRecord.VetoStep v : s.veto()) {
+                    veto.setInt(1, id);
+                    veto.setInt(2, v.step());
+                    veto.setObject(3, v.team() == null ? null : teams.get(v.team()), Types.INTEGER);
+                    veto.setString(4, v.action());
+                    veto.setString(5, v.map());
+                    veto.addBatch();
                 }
                 if (id % 5_000 == 0) {
                     series.executeBatch();
                     maps.executeBatch();
+                    veto.executeBatch();
                 }
             }
             series.executeBatch();
             maps.executeBatch();
+            veto.executeBatch();
         }
         return ids;
     }

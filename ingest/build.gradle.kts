@@ -24,3 +24,12 @@ application {
 tasks.named<JavaExec>("run") {
     workingDir = rootDir
 }
+
+// The reference test reads docs/examples.md and the prototype CSV from the repository root. The CSV is gitignored
+// (bo3.gg data, research only), so the test is skipped where it's missing, such as in CI.
+tasks.test {
+    systemProperty("cs2ql.root", rootDir.absolutePath)
+    inputs.files(rootProject.file("docs/examples.md"), rootProject.file("data/map_picks_last6m_top50.csv"))
+        .withPropertyName("referenceInputs")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
