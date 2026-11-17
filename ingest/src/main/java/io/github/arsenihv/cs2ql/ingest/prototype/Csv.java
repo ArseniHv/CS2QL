@@ -10,12 +10,17 @@ import java.util.List;
 import java.util.Map;
 
 /** A small RFC 4180 reader: header row, quoted fields with commas, and doubled quotes. */
-final class Csv {
+public final class Csv {
 
     private Csv() {
     }
 
-    static List<Map<String, String>> read(Path file) throws IOException {
+    public static List<Map<String, String>> read(Path file) throws IOException {
+        return read(file, null);
+    }
+
+    /** Rows as maps, keeping only the named columns (all of them when {@code keep} is null). */
+    public static List<Map<String, String>> read(Path file, java.util.Set<String> keep) throws IOException {
         List<List<String>> records = parse(Files.readString(file, StandardCharsets.UTF_8));
         List<Map<String, String>> out = new ArrayList<>();
         if (records.isEmpty()) {
@@ -28,7 +33,9 @@ final class Csv {
             }
             Map<String, String> row = new LinkedHashMap<>();
             for (int i = 0; i < header.size(); i++) {
-                row.put(header.get(i), i < r.size() ? r.get(i) : "");
+                if (keep == null || keep.contains(header.get(i))) {
+                    row.put(header.get(i), i < r.size() ? r.get(i) : "");
+                }
             }
             out.add(row);
         }

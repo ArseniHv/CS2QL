@@ -87,6 +87,8 @@ Observed and expected rates use the SQL patterns from `docs/examples.md`. Interv
 
 Coverage: 103,831 ratings are stored. Both teams are established in 45,478 of 64,464 series (70.5%). The rest are excluded from strength-controlled queries and counted.
 
+The current version, `lp_9ca9818f5795` (after the cross-check fixes in `docs/ingest.md`), uses the same settings: 103,799 ratings, both teams rated in 45,464 of 64,451 series (70.5%). The checks above weren't rerun on it. It differs by 13 series net, so they shouldn't move.
+
 ## Known limits
 
 - **Rosters:** a team is its Liquipedia page, so a rebuilt roster keeps the old rating. There's no decay for inactivity yet.

@@ -44,7 +44,7 @@ public final class SeriesBuilder {
             Map.entry("train", "Train"), Map.entry("vertigo", "Vertigo"));
 
     /** The pool name for a map, or null if it isn't a competitive map. */
-    static String canonicalMap(String name) {
+    public static String canonicalMap(String name) {
         return MAP_POOL.get(name.toLowerCase(Locale.ROOT).replace(" ", ""));
     }
 
@@ -118,6 +118,10 @@ public final class SeriesBuilder {
             if (i < played) {
                 if (s.name().equalsIgnoreCase("Default")) {
                     return new Rejected("default or advantage map");
+                }
+                if (s.forfeited()) {
+                    // The halves, if present, show who won on the server, not who was awarded the map.
+                    return new Rejected("map forfeited or overturned (W/FF score)");
                 }
                 if (s.name().isEmpty() || s.name().equalsIgnoreCase("Unknown") || s.roundsA() == null
                         || s.roundsB() == null) {

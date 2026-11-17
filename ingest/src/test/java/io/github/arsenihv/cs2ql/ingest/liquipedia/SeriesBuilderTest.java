@@ -108,6 +108,14 @@ class SeriesBuilderTest {
     }
 
     @Test
+    void rejectsSeriesWithAForfeitedOrOverturnedMapEvenWhenHalvesSaySomethingElse() {
+        // Shaped like an overturned map: the halves give 13-10, but the score says FF/W.
+        MapSlot overturned = new MapSlot(1, "Ancient", Status.PLAYED, null, null, true);
+        assertEquals("map forfeited or overturned (W/FF score)", reason(build(List.of(
+                overturned, played(2, "Nuke", 13, 7), played(3, "Mirage", 6, 13)))));
+    }
+
+    @Test
     void rejectsMatchesWithoutAUsableDate() {
         RawMatch m = new RawMatch("p", "id", "TBD", true, match(List.of(), "a", "b").opponents(), List.of(played(1, "Ancient", 13, 1)));
         assertEquals("no usable date", reason(builder.build(m, "Cup")));

@@ -1,5 +1,7 @@
 package io.github.arsenihv.cs2ql.ingest;
 
+import io.github.arsenihv.cs2ql.ingest.crosscheck.KaggleCrossCheck;
+import io.github.arsenihv.cs2ql.ingest.crosscheck.KaggleSeries;
 import io.github.arsenihv.cs2ql.ingest.liquipedia.HttpTransport;
 import io.github.arsenihv.cs2ql.ingest.liquipedia.LiquipediaClient;
 import io.github.arsenihv.cs2ql.ingest.liquipedia.LiquipediaIngest;
@@ -8,6 +10,10 @@ import io.github.arsenihv.cs2ql.ingest.load.DatasetLoader;
 import io.github.arsenihv.cs2ql.ingest.model.SeriesRecord;
 import io.github.arsenihv.cs2ql.ingest.prototype.PrototypeIngest;
 import io.github.arsenihv.cs2ql.ingest.strength.EloTuning;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +25,7 @@ import java.util.TreeMap;
  * <pre>
  * gradlew.bat :ingest:run --args="liquipedia [--offline] [--dry-run] [--examples] [--tune-elo]"
  * gradlew.bat :ingest:run --args="prototype [--csv data/map_picks_last6m_top50.csv] [--dry-run]"
+ * gradlew.bat :ingest:run --args="crosscheck-kaggle [--csv data/cs2_all_tiers_games.csv]"
  * </pre>
  *
  * <p>Database settings come from CS2QL_DB_URL, CS2QL_DB_USER and CS2QL_DB_PASSWORD, defaulting to the local
@@ -28,12 +35,15 @@ public final class IngestMain {
 
     private static final String USAGE = """
             usage: ingest liquipedia [--offline] [--dry-run] [--examples] [--tune-elo]
-                   ingest prototype [--csv PATH] [--dry-run]""";
+                   ingest prototype [--csv PATH] [--dry-run]
+                   ingest crosscheck-kaggle [--csv PATH]""";
 
     private IngestMain() {
     }
 
     public static void main(String[] args) throws Exception {
+        // Team and event names include accents and Cyrillic; the Windows console code page would mangle them.
+        System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8));
         List<String> a = List.of(args);
         String command = a.isEmpty() ? "" : a.get(0);
         Dataset d;
@@ -62,6 +72,17 @@ public final class IngestMain {
                 d = report.dataset();
                 System.out.printf("rows %d, matches %d%n", report.rows(), report.matches());
                 print(d);
+            }
+            case "crosscheck-kaggle" -> {
+                int i = a.indexOf("--csv");
+                Path csv = i >= 0 && i + 1 < a.size() ? Path.of(a.get(i + 1)) : Path.of("data", "cs2_all_tiers_games.csv");
+                LiquipediaClient client = new LiquipediaClient(Path.of("data", "liquipedia_cache"), new HttpTransport(),
+                        true, env("CS2QL_CONTACT", LiquipediaClient.DEFAULT_CONTACT));
+                Dataset lp = LiquipediaIngest.build(client, Path.of("data", "liquipedia_team_expansions.json")).dataset();
+                KaggleSeries.Read kaggle = KaggleSeries.read(csv);
+                System.out.printf("Liquipedia version %s: %d series%n", lp.schemaName(), lp.series().size());
+                KaggleCrossCheck.print(KaggleCrossCheck.run(lp, kaggle.series()), kaggle, System.out);
+                return;
             }
             default -> {
                 System.err.println(USAGE);

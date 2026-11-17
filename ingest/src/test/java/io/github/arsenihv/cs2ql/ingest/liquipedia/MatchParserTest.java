@@ -63,6 +63,24 @@ class MatchParserTest {
     }
 
     @Test
+    void flagsForfeitedMapsAndIgnoresTheirHalves() {
+        MapSlot m = MatchParser.mapSlot(1, Wikitext.parse(
+                "{{Map|map=Ancient|finished=true|score1=FF|score2=W|t1t=6|t1ct=7|t2t=5|t2ct=5}}"));
+        assertTrue(m.forfeited());
+        assertNull(m.roundsA());
+    }
+
+    @Test
+    void readsFinishedLikeLiquipediaIncludingCommonTypos() {
+        for (String yes : List.of("true", "t", "Y", "yes", "1", "ture", "trrue", "teue", "trur", "truue")) {
+            assertTrue(MatchParser.truthy(yes), yes);
+        }
+        for (String no : List.of("", "false", "cancelled", "postponed", "skip", "tbd")) {
+            assertTrue(!MatchParser.truthy(no), no);
+        }
+    }
+
+    @Test
     void readsNamedTemplateCodesTotalScoresAndOpponentTypes() {
         RawMatch m = MatchParser.parse("p", PAGE).get(2);
         assertEquals("echo", m.opponents().get(0).code());

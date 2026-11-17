@@ -167,3 +167,16 @@ Known gap: BO3 series chances from p²(3 − 2p) overstate the favourite by abou
 The prototype CSV goes through the same Java loader as Liquipedia (`PrototypeIngest`, the reference rules, picks into `maps` and `veto_steps`, rank as strength). `ReferenceResultsTest` runs the hand-written SQL straight from `docs/examples.md`, so the docs and the check can't drift apart. The CSV is bo3.gg data and can't be committed, so the test skips itself where the file is missing, which includes CI. Rejected:
 - Committing the CSV or an extract: that would redistribute data we have no right to share.
 - Keeping the check only in the Python runner: the point is that the product's own ingest reproduces the numbers.
+
+## 2026-11-17: Two parsing rules found by the Kaggle cross-check
+- **`finished` values:** a map is played when `finished` is `true`, `t`, `yes`, `y` or `1` (as Liquipedia reads it), or a near-typo of `true` that starts with `t` (`ture` 52 times, `trrue`, `teue`). Before this, 84 maps were read as unplayed and their series wrongly rejected.
+- **Forfeited or overturned maps:** a played map scored `W`/`FF`/`L`/`DQ` is forfeited or overturned. 124 such maps still have round halves, which show the server result, not the awarded one, as in Heroic vs NIP at ESL Pro League S20. The series is rejected with its own reason. Before this, 50 accepted series had a forfeited or overturned map and possibly a wrong map winner.
+
+Rejected: handling overturned maps as a map win for the awarded team, which is right in principle but needs format rules v1 doesn't have.
+
+## 2026-11-17: Kaggle stays a cross-check; Milestone 2 closes with two items moved
+The cross-check joins 98.2% of Kaggle's complete series to Liquipedia without team names. Map winners agree in 99.94% of joined series. Map order disagrees in 2.6%, and every provably wrong order (25) is Kaggle's. So Kaggle won't be merged into the dataset: it would add only 0.5% of series, from a source with known order errors and unclear provenance.
+
+Two items move:
+- Incremental updates go to Milestone 7, where a deployed site needs them.
+- Banned maps by elimination go to Milestone 4, since they need map-pool history.

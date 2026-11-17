@@ -89,7 +89,7 @@ public final class MatchParser {
             }
         }
         maps.sort((a, b) -> Integer.compare(a.number(), b.number()));
-        boolean finished = t.getOrEmpty("finished").equalsIgnoreCase("true");
+        boolean finished = truthy(t.getOrEmpty("finished"));
         return new RawMatch(page, matchId, t.get("date"), finished, opponents, maps);
     }
 
@@ -106,22 +106,58 @@ public final class MatchParser {
         return new Opponent(t.name(), code.trim().toLowerCase(Locale.ROOT), FORFEITS.contains(score) ? score : null);
     }
 
+    /**
+     * Liquipedia reads "true", "t", "yes", "y" and "1" as true. Editors also write typos such as "ture" (52 maps in
+     * the first pull) or "trrue"; anything within two edits of "true" that starts with "t" counts as true too.
+     */
+    static boolean truthy(String value) {
+        String v = value.trim().toLowerCase(Locale.ROOT);
+        if (Set.of("true", "t", "yes", "y", "1").contains(v)) {
+            return true;
+        }
+        return v.startsWith("t") && v.length() <= 6 && editDistance(v, "true") <= 2;
+    }
+
+    static int editDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1];
+        int[] cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            prev[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] swap = prev;
+            prev = cur;
+            cur = swap;
+        }
+        return prev[b.length()];
+    }
+
     static MapSlot mapSlot(int number, Template t) {
-        String finished = t.getOrEmpty("finished").toLowerCase(Locale.ROOT);
-        Status status = switch (finished) {
-            case "true" -> Status.PLAYED;
-            case "skip" -> Status.SKIPPED;
-            default -> Status.OTHER;
-        };
+        String finished = t.getOrEmpty("finished").trim().toLowerCase(Locale.ROOT);
+        Status status;
+        if (truthy(finished)) {
+            status = Status.PLAYED;
+        } else if (finished.startsWith("skip")) {
+            status = Status.SKIPPED;
+        } else {
+            status = Status.OTHER;
+        }
         String name = t.getOrEmpty("map").replace("Dust II", "Dust2").trim();
+        boolean forfeited = FORFEITS.contains(t.getOrEmpty("score1").toUpperCase(Locale.ROOT))
+                || FORFEITS.contains(t.getOrEmpty("score2").toUpperCase(Locale.ROOT));
         Integer a = number(t, "score1");
         Integer b = number(t, "score2");
-        if (a == null || b == null) {
+        if (!forfeited && (a == null || b == null)) {
             int[] r = rounds(t);
             a = r == null ? null : r[0];
             b = r == null ? null : r[1];
         }
-        return new MapSlot(number, name, status, a, b);
+        return new MapSlot(number, name, status, a, b, forfeited);
     }
 
     /** Rounds from halves and overtime halves: t1t + t1ct (+ o1t1t + o1t1ct + ...) for team 1, same for team 2. */

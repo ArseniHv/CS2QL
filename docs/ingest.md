@@ -55,13 +55,14 @@ Nothing is dropped silently: every rejected match is counted under one of these 
 | format unclear (n map slots) | Only 1, 3 or 5 slots fix the format. Two slots can't tell a BO2 from a BO3 2-0 that doesn't list its decider |
 | no usable date | Missing or impossible date |
 | default or advantage map | A played map named `Default`, as used for map advantages and default wins |
+| map forfeited or overturned (W/FF score) | A played map scored `W`, `FF`, `L` or `DQ`. Its round halves, if any, show who won on the server, not who was awarded the map (e.g. Heroic vs NIP, ESL Pro League S20) |
 | no played maps | No map played, and no forfeit marker |
 | team missing or placeholder | Empty code, `tbd`, `bye`, or markup in the code |
 | not a team match (...) | A 1v1 (`SoloOpponent`) or other non-team opponent |
 | series not decided | Nobody reached the wins the format needs |
 | map outside the competitive pool | Aim, fun or showmatch maps. The pool is Ancient, Anubis, Cache, Dust2, Inferno, Mirage, Nuke, Overpass, Train and Vertigo |
 | map without a winner | Equal round scores on a played map |
-| played map after an unplayed one | Map order can't be trusted |
+| played map after an unplayed one | Map order can't be trusted. A map counts as played when `finished` is `true`, `t`, `yes`, `y` or `1`, or a near-typo of `true` (`ture`, `trrue`) |
 | map played after the series was decided | Map order can't be trusted |
 | duplicate content | Same date, teams, maps and scores as a series already kept |
 | team code unresolved | The code's template doesn't exist |
@@ -118,7 +119,7 @@ Built 2026-11-17 from 4,651 pages. Parsing found 74,138 matches.
 - **Rebrand detection:** each team code is checked at its first and last use only. A code that changed team in between and then changed back would be missed.
 - **Sources:** Liquipedia only. The Kaggle cross-check and the prototype dataset (for the reference results) are still to be built.
 
-## Current version: `lp_cdb1a611b566`
+## Second version: `lp_cdb1a611b566`
 
 The same series as `lp_1af15d470c5f`, plus 103,831 Elo ratings in `team_strength` (established teams only), with `strength` set to "elo", `elo` set to true, and the Elo settings in `dataset_versions.capabilities`. The ratings are part of the hash, so this is a new version.
 
@@ -138,3 +139,48 @@ gradlew.bat :ingest:run --args="prototype"
   - 25 rejected, with the same reasons and counts as the Python loader.
   - 185 teams and 2,014 rank ratings.
 - **The check:** `ReferenceResultsTest` loads it into PostgreSQL 18 through Testcontainers, runs the SQL of Q01, Q02, Q03, Q04, Q07, Q08, Q10, Q11 and Q12 from `docs/examples.md`, plus a formats-and-deciders query, and compares every number with the reference. All 10 checks pass.
+
+## Current version: `lp_9ca9818f5795`
+
+Built after the cross-check found two parsing problems:
+- **`finished` typos:** variants like `finished=t` or `ture` (84 maps) had been read as unplayed. That wrongly rejected series such as SAW vs FaZe, IEM Cologne 2024.
+- **Forfeited or overturned maps:** 124 maps scored `W`/`FF` still have their original round halves. Those halves had been used to pick a winner. 50 series that the previous versions accepted had a forfeited or overturned map and possibly a wrong winner. They're now rejected.
+
+| Measure | Value |
+|---|---|
+| Series | **64,451**: BO3 43,727, BO1 20,349, BO5 375 |
+| Rejected | 9,687, including 558 "map forfeited or overturned" (most of them were previously counted under "map without name or rounds", now 94) |
+| Teams | 7,393 |
+| Elo ratings | 103,799, with both teams rated in 45,464 series (70.5%). Same settings (`docs/elo.md`) |
+
+Earlier versions (`lp_1af15d470c5f`, `lp_cdb1a611b566`, `lp_1e7dadd59365`) may still be in a local database. Each one stays valid for its own content, and new work uses this one.
+
+## Cross-check with Kaggle
+
+```powershell
+gradlew.bat :ingest:run --args="crosscheck-kaggle"
+```
+
+`KaggleCrossCheck` joins every complete Kaggle series (`data/cs2_all_tiers_games.csv`, v9) to a Liquipedia series without using team names: same date within a day, and the same maps with the same unordered round scores. It then compares team names, map order, map winners and format, and counts every disagreement by kind. Kaggle series with no exact join get a looser second pass (same date, maps and teams, different scores).
+
+Result against `lp_9ca9818f5795`:
+
+| Measure | Count | Share |
+|---|---|---|
+| Complete Kaggle series | 4,964 | |
+| **Joined to Liquipedia** | **4,874** | **98.2%** |
+| ...map winner differs | 3 | 0.06% of joined |
+| ...format differs | 19 | 0.39% |
+| ...team names don't match | 108 | 2.2% (naming: sponsor tags such as `kONO.ECF`, renames, spellings) |
+| ...map order differs | 125 | 2.6% |
+| ...of which Kaggle's order is impossible (one team won maps 1 and 2 of a 2-1) | 25 | **all 25 valid on Liquipedia** |
+| Not joined: same teams, date and maps, different round scores | 49 | 1.0% of Kaggle |
+| Not joined: no Liquipedia series | 25 | 0.5% |
+| Ambiguous: several Liquipedia series fit | 16 | 0.3% |
+| Liquipedia series in Kaggle's date range that Kaggle lacks | 58,121 | |
+
+**Reading:**
+- **Coverage:** Liquipedia covers Kaggle almost entirely (98.2% exact, 99.2% counting the score disagreements), and has about 12 times as many series in the same period.
+- **Results:** where both have a series, they agree on who won almost always (99.94% of joined series).
+- **Map order:** disagreements are 2.6%. Every order that's provably wrong is wrong in Kaggle. Liquipedia also sided with the independent source in all 10 disputes checked in Milestone 0. So Liquipedia's order is the one to trust.
+- **The 25 not joined:** they include matches Liquipedia's own rules reject or records differently.
