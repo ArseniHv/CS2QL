@@ -2,7 +2,7 @@
 
 A typed query language for professional Counter-Strike 2 series statistics. Every answer is reproducible, shows the matches behind it, and says whether the number is actually surprising.
 
-> **Status:** early. The data check is done and the language spec is next. There's no compiler or web app yet. See [PLAN.md](PLAN.md).
+> **Status:** early. The data check is done, and the [v1 language spec](docs/language.md) is frozen, with [20 checked examples](docs/examples.md). There's no compiler or web app yet. See [PLAN.md](PLAN.md).
 
 ## What it will do
 

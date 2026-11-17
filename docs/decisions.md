@@ -50,3 +50,35 @@ Each milestone gets a branch and a PR into `main`, merged with a merge commit an
 
 ## 2026-11-17: CLAUDE.md is untracked and removed from history
 `CLAUDE.md` holds working notes for the coding assistant, not project documentation, and the author doesn't want it published. It's gitignored and removed from all commits with `git filter-branch`, while the repo is private and only three commits long. Anything readers need moves to tracked docs; the reference results went to `docs/reference-results.md`. Rejected: leaving it in history, because it would become public at launch.
+
+## 2026-11-17: Keyword-style syntax, `.vql` files, `#` comments
+The query reads like the question (`series bo3 where ... measure ...`), it matches the original sketch, and it doesn't look like SQL, so nobody expects SQL semantics from it. Rejected: pipeline style, which is easier to generate but adds symbols without adding meaning; and SQL-like syntax, which invites people to write joins the language doesn't have. `#` comments can't clash with scores such as `2-1`, which `--` comments could.
+
+## 2026-11-17: Undefined values: shape errors at compile time, data gaps excluded and counted
+If a value is undefined because of a series' shape (`map[3]` in a 2-0, the picker of a decider), the query fails to compile unless a top-level `where` guard such as `score = 2-1` or `not decider` rules that case out. Silently conditioning on the shape would change the question. If a value is undefined because of a data gap (no previous series, missing rating, unknown picker), the row is excluded and the count is reported. This settles the Milestone 3 `map[n]` option. Rejected: implicit filtering with a warning (friendlier, but it hides selection), and SQL-style NULL semantics.
+
+## 2026-11-17: History patterns need a window; streaks get a function
+`series(t, n) ~ "..."` matches t's last n results (n from 1 to 20), and `streak(t)` gives the current run. Rejected: unbounded `series(t) ~ "W{5,}"` from the sketch. Matching against a team's whole history rarely means what users intend, it would need a different anchoring rule from `maps(t) ~`, and its SQL cost grows with history length. Patterns always match the whole sequence.
+
+## 2026-11-17: One model for both baselines
+Every rate's baseline comes from enumerating a format's map-result sequences under "each map is won independently with probability p". Coin flip uses p = 1/2, and `control strength` uses p from Elo. Both are conditioned on the parts of `where` that depend on the current series' results. This reproduces 75% (BO3 map 1 winner), 50% (given 2-1) and 68.75% (BO5), and the strength-expected rates in Q05 and Q12. Rejected: a hand-written table of baselines per query shape, which can't cover new queries.
+
+## 2026-11-17: Strength is a dataset property, with separate `strength` and `elo` capabilities
+`stronger`/`weaker` only need an ordering, while `control strength` and `elo(t)` need calibrated Elo. The prototype stores `-rank` as its rating, so `pov t = stronger` reproduces the reference rank results (227/394), while `control strength` is rejected on it. This removes the clash between "reference results must reproduce" and "use Elo in the product". Real datasets get Elo in Milestone 2.
+
+## 2026-11-17: Bind user values, inline closed sets; show `$n`, execute `?`
+Dates, numbers, scores, team ids, map names and patterns are bind parameters. Format, veto actions, `W`/`L` and history window sizes are inlined, because they shape the query, and PostgreSQL needs window frame sizes as constants. "Show SQL" uses numbered `$n` so readers can tell which value goes where. JDBC executes the same SQL with `?`, repeating values as needed.
+
+## 2026-11-17: PostgreSQL 18 for development
+The examples run on `postgres:18` (18.7), which has no `MATCH_RECOGNIZE`. So patterns use regular expressions over W/L strings, and history uses window functions (gaps-and-islands for streaks). Revisit if a later major version adds row pattern recognition.
+
+## 2026-11-17: Maps-grain fields use the same names as `map[n]` fields
+At maps grain the map's name is `name`, as in `map[1].name`, so the sketch's `group by map_name` became `group by name`. One name per concept is easier to learn and to compile.
+
+## 2026-11-17: v1 language frozen
+The author confirmed the 20 questions in `docs/examples.md` and the three open points:
+- **Event names** get `contains` only, because event names need substring search, not W/L-style patterns.
+- **History functions count every format,** because a BO1 loss is part of a team's form.
+- **Same-day order** gets no extra warning: W110 notes when a dataset has no match times. A separate warning would fire on most prototype queries and teach users to ignore warnings.
+
+Rejected: patterns on text, history per format, and a same-day warning.
