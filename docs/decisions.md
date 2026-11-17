@@ -82,3 +82,9 @@ The author confirmed the 20 questions in `docs/examples.md` and the three open p
 - **Same-day order** gets no extra warning: W110 notes when a dataset has no match times. A separate warning would fire on most prototype queries and teach users to ignore warnings.
 
 Rejected: patterns on text, history per format, and a same-day warning.
+
+## 2026-11-17: Liquipedia stays the main results source, whatever bo3.gg answers
+bo3.gg would only add who picked and banned each map. The results layer has to come from Liquipedia either way, because it's the only free source with correct map order and a clear licence. If bo3.gg says no or doesn't answer, VetoQL ships map-level veto facts from Liquipedia, and team-level veto queries fail with E501. That keeps 15 of the 20 examples. Comparison: `research/source-options.md`.
+
+## 2026-11-17: HLTV-derived third-party datasets are for research only
+Datasets scraped from HLTV, such as the CC0-labelled `griffindesroches` Kaggle set with veto details, may be used to cross-check other sources, but never for public results. A scraper's licence label doesn't grant rights the scraper doesn't hold, and building on them would undercut the rule against scraping HLTV ourselves.
