@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Fails the build if gradle-wrapper.jar doesn't match an official Gradle release.
+      - uses: gradle/actions/wrapper-validation@v6
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Commits from Windows may lose the executable bit.
+      - run: chmod +x gradlew
+
+      # Integration tests start PostgreSQL 18 with Testcontainers; the runner provides Docker.
+      - run: ./gradlew build --console=plain

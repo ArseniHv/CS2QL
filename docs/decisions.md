@@ -88,3 +88,95 @@ bo3.gg would only add who picked and banned each map. The results layer has to c
 
 ## 2026-11-17: HLTV-derived third-party datasets are for research only
 Datasets scraped from HLTV, such as the CC0-labelled `griffindesroches` Kaggle set with veto details, may be used to cross-check other sources, but never for public results. A scraper's licence label doesn't grant rights the scraper doesn't hold, and building on them would undercut the rule against scraping HLTV ourselves.
+
+## 2026-11-17: bo3.gg dropped; team-level vetoes are out of v1's public data
+The author doubts bo3.gg would agree, and it would only add 5 of the 20 example questions. So no request will be sent, and the draft is deleted. Public datasets get map-level veto facts from Liquipedia: played maps, play order, the decider and, once built, banned maps by elimination. `picks`, `bans` and `veto_order` stay in the language as capabilities, so `map[n].picker` and `first_ban(t)` fail with E501 on public data. They keep working on the prototype CSV, which still drives the reference tests. This supersedes the plan to ask bo3.gg.
+
+## 2026-11-17: Project renamed from VetoQL to CS2QL
+With bo3.gg dropped, public data has no team-level vetoes, so "VetoQL" promised something the product can't deliver. CS2QL says the domain at a glance, matches the data (CS2 only, from October 2023), echoes SDQL, and was free on GitHub, PyPI and npm when checked. Query files become `.cs2ql`, and the Result JSON version key becomes `"cs2ql"`. That's the only change to the frozen v1 spec: a rename, with no change in meaning. Rejected:
+- CSQL: 197 GitHub repos, plus taken PyPI and npm names.
+- DeciderQL: memorable, but needs explaining.
+- SeriesQL: reads as time series to database people.
+- Keeping VetoQL.
+
+Earlier entries keep the old name as history.
+
+## 2026-11-17: Liquipedia confirmed as the primary results source
+The coverage pilot found all 54 sampled Kaggle BO3s on Liquipedia (95% CI 93.4-100%), evenly across tiers 1 to 3 and 2024 to 2026. Map order agreed in 51 of 53, and only one map's round score differed. Ingest will list Liquipedia's events by tier and date and fetch every subpage, rather than searching by event name: search found the right page for only 43 of 54. Kaggle stays as a cross-check. Details: `research/m2/coverage-pilot.md`.
+
+## 2026-11-17: Ingest every CS2 tier, 50 pages per request
+Liquipedia has 4,436 finished CS2 events (S 81, A 82, B 550, C 3,723), with 4,724 pages to fetch. At 50 pages per request, that's about 95 requests, roughly 4 minutes at one request every 2.5 seconds. Cost isn't a reason to cut tiers, so ingest S to C and record `tier` on every event. Queries filter with `tier` when they need to; v1 has no default tier filter. Updates compare `lastrevid` (50 pages per `prop=info` request) and refetch only changed pages. Events are found through `Category:CS2 Tournaments`, and match pages through the hidden `Category:Pages storing into original match table`, assigned to the event with the longest title prefix. Rejected: limiting to S+A+B to save time, which would save under 4 minutes and lose most of the events. Details: `research/m2/coverage-pilot.md`.
+
+## 2026-11-17: A team is its Liquipedia page; codes resolve through template expansion
+Matches name teams by codes (`tl`), and the code data isn't stored as readable wiki pages. So codes are resolved by `action=expandtemplates` on `{{Team|code|date}}`. The link target is the team's identity, and the display text is its name at that date. Calls are batched in POSTs, at most one every 30 seconds, and cached per code and date. Result: 8,348 of 8,348 codes resolve to 7,723 teams. Codes and display names become dated aliases. 56 codes switch team over time and are resolved per match date. Rejected: Kaggle's `team_id` (new for almost every appearance), and name-only matching, which can't tell rebrands from different teams.
+
+## 2026-11-17: v1 loads BO1, BO3 and BO5 matches with played maps
+The first full pull has 70,852 two-team finished matches. 66,675 have played maps (BO3 44,789, BO1 20,900, BO5 548, BO2 437), and 98.9% of those have a name and round score on every map. v1 loads BO1, BO3 and BO5 with at least one played map. Forfeits (4,012), BO2s, 1v1s, unparsable dates and duplicates are rejected and counted by reason, as the undefined-values rule requires. Rejected: loading forfeits as series with no maps. They'd need special cases in `score`, `maps_played` and every map-level query, for no analytical gain.
+
+## 2026-11-17: Build setup
+- **Gradle:** the 9.9.1 wrapper, with the wrapper jar and distribution checked against Gradle's published SHA-256 sums. Dependencies are pinned in `gradle/libs.versions.toml` to releases at least two weeks old.
+- **Shared settings:** they live in the root `build.gradle.kts` (`subprojects`): Java 21, `-Xlint:all -Werror`, JUnit Platform, plus the configuration cache. Rejected for now: `buildSrc` convention plugins, which need the Kotlin DSL plugin and slow every build for a one-module project. Move to them when there are more than three modules.
+- **Modules:** they're added when a milestone needs them. Only `db` exists so far, rather than empty placeholders for the whole planned layout.
+
+## 2026-11-17: A `db` module owns the schema; one PostgreSQL schema per dataset version
+The schema moved from `docs/schema.sql` to the Flyway migration `db/src/main/resources/db/migration/V1__schema.sql`, so there's a single source of truth. The M1 example runner reads it from there. `Migrations.migrate(url, user, password, schema)` applies migrations to one dataset version's schema, and only plain lower-case identifiers are accepted, since the name ends up in SQL. `db` is a module of its own because both `ingest` (loading) and `core`'s tests (golden and differential SQL in Milestone 3) need the schema. `core` will take it as a test dependency only, so its main code still depends on nothing project-specific. Applied migrations are never edited; changes go in V2, V3 and so on.
+
+## 2026-11-17: JUnit 6 instead of JUnit 5
+JUnit 6 is the current line (6.1.3), with the same Jupiter API, and JUnit 5 is in maintenance. Testcontainers 2.0.5 is used without its JUnit extension, so containers start in `@BeforeAll`, which keeps the two version lines independent. Rejected: pinning JUnit 5 only because the stack table said so.
+
+## 2026-11-17: Java ingest design for Liquipedia
+- **Shared cache.** The Java client builds cache keys exactly like the Python research client: Python-style URL encoding, then SHA-256 of the sorted query, with the API URL prefixed for other wikis. Both share `data/liquipedia_cache/`, and a test pins Python's keys. Re-runs and `--offline` runs make no requests. Rejected: a separate Java cache, which would refetch everything.
+- **Match identity.** A match is its container id (`{{Matchlist|id=...}}` or `{{Bracket|id=...}}`) plus its key (`R1M1`, or `M3` for the third match in a list). Matches outside any container get the page title and position.
+- **Format** comes from the number of map slots: 1, 3 or 5. Two-slot matches are rejected as unclear, because a BO2 and a BO3 2-0 without its decider look the same. Every other failure is rejected with a named reason and counted: forfeits, 1v1s, unresolved teams, no date, impossible or undecided series, maps after the series was decided, and duplicates.
+- **Time.** Zone abbreviations come from Liquipedia's own `Module:Timezone/Data`, so `CST` means China, as on the wiki. `played_on` is the UTC date when the start time is known. Teams resolve by the date as written, which is what the wiki's templates use.
+- **Teams.** `teams.name` is the Liquipedia page title, the identity. Codes, display names and the title become aliases with date ranges.
+- **Dataset versions.** The hash is SHA-256 over canonical rows in canonical order, and the schema is named `lp_` plus 12 hex digits of it. Loading the same content again is recognised and skipped. Different content can never overwrite an existing schema. Series ids follow canonical order: date, then start time with unknown times last, then event, then source id.
+- **JSON:** Jackson 3.2.4, the newest release at least two weeks old.
+
+## 2026-11-17: Dataset scope: CS2 era, competitive map pool, no default maps
+- **Era:** series before CS2's release (27 September 2023) are rejected (755). They were played on CS:GO, and `Category:CS2 Tournaments` includes some earlier events.
+- **Map pool:** played maps must be in the CS2-era competitive pool: Ancient, Anubis, Cache, Dust2, Inferno, Mirage, Nuke, Overpass, Train and Vertigo. Series on aim, fun or showmatch maps are rejected (15). Map names are canonicalised, so `Dust 2` and `Dust II` both become `Dust2`.
+- **Fake maps:** a played map named `Default` is a map advantage or default win, not a real map, so the series is rejected (184). Counting it would have corrupted every `map[1]` statistic for those series.
+
+Rejected:
+- Keeping CS:GO-era series under a flag, which can't be done in v1's language anyway.
+- Stripping default maps and treating them as advantages, which would need format rules the language doesn't have.
+
+## 2026-11-17: Never iterate Set.of or Map.of where order reaches output
+`Set.of` and `Map.of` iteration order changes between JVM runs. `MatchParser` walked container types from a `Set.of`, so match order on a page, and with it which copy of a duplicate was kept, could vary between runs. A test caught it. Fixed collections are now `List.of` or sorted maps, and output order is document order. The dataset hash is verified by running twice.
+
+## 2026-11-17: Strength is one hidden Elo rating per team, tuned on early data and tested on later data
+The author's choices:
+- Strength stays hidden. It's a statistical control for `control strength`, `stronger`/`weaker` and `elo(t)`, never a ranking.
+- One overall rating per team. Per-map ratings would mostly measure who picked the map.
+
+Design:
+- **Per map:** ratings predict map wins, matching the baseline model. Updates are applied after each series, from strictly earlier series only.
+- **Start:** by the tier of a team's first event. New teams get double K for 20 maps. Ratings built on fewer than 10 maps count as missing.
+
+Settings (K 16, new-team factor 2, tier spread 150) are the best of 144 by log loss on 2024-03 to 2025-08. On 2025-09 onward the log loss is 0.6478, against 0.6931 for a coin flip, and maps are calibrated within about 1 point from 10% to 90%.
+
+Rejected:
+- Glicko: its uncertainty tracking isn't needed while a provisional rule exists, and it's harder to explain.
+- Per-map ratings, as above.
+- Tuning on the test window.
+
+Known gap: BO3 series chances from p²(3 − 2p) overstate the favourite by about 2 points (66.5% expected, 64.5% observed), because maps aren't independent. Milestone 5 must correct or flag this. Details: `docs/elo.md`.
+
+## 2026-11-17: The reference check runs on the Java-loaded prototype, locally only
+The prototype CSV goes through the same Java loader as Liquipedia (`PrototypeIngest`, the reference rules, picks into `maps` and `veto_steps`, rank as strength). `ReferenceResultsTest` runs the hand-written SQL straight from `docs/examples.md`, so the docs and the check can't drift apart. The CSV is bo3.gg data and can't be committed, so the test skips itself where the file is missing, which includes CI. Rejected:
+- Committing the CSV or an extract: that would redistribute data we have no right to share.
+- Keeping the check only in the Python runner: the point is that the product's own ingest reproduces the numbers.
+
+## 2026-11-17: Two parsing rules found by the Kaggle cross-check
+- **`finished` values:** a map is played when `finished` is `true`, `t`, `yes`, `y` or `1` (as Liquipedia reads it), or a near-typo of `true` that starts with `t` (`ture` 52 times, `trrue`, `teue`). Before this, 84 maps were read as unplayed and their series wrongly rejected.
+- **Forfeited or overturned maps:** a played map scored `W`/`FF`/`L`/`DQ` is forfeited or overturned. 124 such maps still have round halves, which show the server result, not the awarded one, as in Heroic vs NIP at ESL Pro League S20. The series is rejected with its own reason. Before this, 50 accepted series had a forfeited or overturned map and possibly a wrong map winner.
+
+Rejected: handling overturned maps as a map win for the awarded team, which is right in principle but needs format rules v1 doesn't have.
+
+## 2026-11-17: Kaggle stays a cross-check; Milestone 2 closes with two items moved
+The cross-check joins 98.2% of Kaggle's complete series to Liquipedia without team names. Map winners agree in 99.94% of joined series. Map order disagrees in 2.6%, and every provably wrong order (25) is Kaggle's. So Kaggle won't be merged into the dataset: it would add only 0.5% of series, from a source with known order errors and unclear provenance.
+
+Two items move:
+- Incremental updates go to Milestone 7, where a deployed site needs them.
+- Banned maps by elimination go to Milestone 4, since they need map-pool history.

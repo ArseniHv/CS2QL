@@ -1,12 +1,14 @@
 # Data source options
 
-Checked 2026-11-17. This compares the three main candidates, says what VetoQL looks like if bo3.gg isn't available, and lists every other source looked at. Evidence for the Kaggle and Liquipedia findings is in `research/milestone0_data_check.md`.
+Checked 2026-11-17. This compares the three main candidates, says what CS2QL looks like if bo3.gg isn't available, and lists every other source looked at. Evidence for the Kaggle and Liquipedia findings is in `research/milestone0_data_check.md`.
 
 ## Summary
 
+**Update 2026-11-17:** the author dropped bo3.gg, so the "If bo3.gg says no" plan below is now the plan.
+
 - **Liquipedia should be the main results source whatever bo3.gg says.** It's the only candidate that combines correct map order, a clear licence and free access. A coverage pilot at the start of Milestone 2 has to confirm it covers enough.
 - **Team-level picks and bans have exactly one realistic free source: bo3.gg, with permission.** Nothing else found is free, recent and safe to publish from.
-- **Without bo3.gg, VetoQL keeps 15 of its 20 example questions.** The 5 it loses are about who picked or banned a map. Those queries would fail with an honest "not in this dataset" error.
+- **Without bo3.gg, CS2QL keeps 15 of its 20 example questions.** The 5 it loses are about who picked or banned a map. Those queries would fail with an honest "not in this dataset" error.
 
 ## The three main sources
 
@@ -25,7 +27,7 @@ Checked 2026-11-17. This compares the three main candidates, says what VetoQL lo
 | **LAN / tier / event dates** | Tier only (1, 2, 3) | Yes, all three | Not checked |
 | **Players** | Lineups and per-map stats | Lineups | Yes |
 | **Updates** | Weekly by the uploader, in batches whose format changes | Live, edited continuously | Live |
-| **Work for VetoQL** | Small: CSV, plus the cleaning rules already written | Medium: wikitext parser, team-code resolution, polite bulk pull | Small to medium: JSON API, joined to series by date, teams and maps |
+| **Work for CS2QL** | Small: CSV, plus the cleaning rules already written | Medium: wikitext parser, team-code resolution, polite bulk pull | Small to medium: JSON API, joined to series by date, teams and maps |
 | **Main risks** | Provenance; map-order errors; half the maps missing; meaning of columns changes between batches | Coverage of lower tiers unknown; wiki layouts vary by event; human typos | No answer or a no; API changes; permission could be withdrawn |
 
 **In short:**

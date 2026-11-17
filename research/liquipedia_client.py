@@ -9,7 +9,7 @@ Terms: https://liquipedia.net/api-terms-of-use
 Responses are cached in data/liquipedia_cache/ (gitignored), so a re-run costs no requests.
 
 The terms ask for project and contact details in the User-Agent. They default to the project and author
-GitHub pages. Set VETOQL_CONTACT to override them.
+GitHub pages. Set CS2QL_CONTACT to override them.
 """
 import gzip
 import hashlib
@@ -21,28 +21,39 @@ import urllib.parse
 import urllib.request
 
 API = "https://liquipedia.net/counterstrike/api.php"
+COMMONS_API = "https://liquipedia.net/commons/api.php"  # shared team templates; same terms and rate limit
 CACHE = pathlib.Path(__file__).resolve().parent.parent / "data" / "liquipedia_cache"
 MIN_GAP_SECONDS = 2.5
+MIN_GAP_PARSER_SECONDS = 30  # the terms' limit for action=parse; applied to expandtemplates too, to be safe
+PARSER_ACTIONS = {"parse", "expandtemplates"}
 _last_request = 0.0
 
 
 def user_agent():
-    contact = os.environ.get("VETOQL_CONTACT", "+https://github.com/ArseniHv/VetoQL; https://github.com/ArseniHv")
-    return f"VetoQL/0.1 ({contact})"
+    contact = os.environ.get("CS2QL_CONTACT", "+https://github.com/ArseniHv/CS2QL; https://github.com/ArseniHv")
+    return f"CS2QL/0.1 ({contact})"
 
 
-def api_get(**params):
+def api_get(api=API, post=False, **params):
+    """One API request, throttled and cached. `api` picks the wiki (Counter-Strike by default). `post` sends the
+    parameters in the body, for long inputs such as many templates to expand."""
     global _last_request
     params = {"format": "json", "formatversion": "2", **params}
     query = urllib.parse.urlencode(sorted(params.items()))
     CACHE.mkdir(parents=True, exist_ok=True)
-    path = CACHE / (hashlib.sha256(query.encode()).hexdigest()[:32] + ".json")
+    key = query if api == API else f"{api}?{query}"  # keeps existing cache keys valid
+    path = CACHE / (hashlib.sha256(key.encode()).hexdigest()[:32] + ".json")
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
-    wait = _last_request + MIN_GAP_SECONDS - time.monotonic()
+    gap = MIN_GAP_PARSER_SECONDS if params.get("action") in PARSER_ACTIONS else MIN_GAP_SECONDS
+    wait = _last_request + gap - time.monotonic()
     if wait > 0:
         time.sleep(wait)
-    req = urllib.request.Request(f"{API}?{query}", headers={"User-Agent": user_agent(), "Accept-Encoding": "gzip"})
+    headers = {"User-Agent": user_agent(), "Accept-Encoding": "gzip"}
+    if post:
+        req = urllib.request.Request(api, data=query.encode("utf-8"), headers=headers)
+    else:
+        req = urllib.request.Request(f"{api}?{query}", headers=headers)
     with urllib.request.urlopen(req, timeout=30) as resp:
         body = resp.read()
         if resp.headers.get("Content-Encoding") == "gzip":
@@ -52,9 +63,9 @@ def api_get(**params):
     return json.loads(body.decode("utf-8"))
 
 
-def wikitext(title):
+def wikitext(title, api=API):
     """Return (resolved title, wikitext), or (title, None) if the page doesn't exist."""
-    d = api_get(action="query", prop="revisions", rvprop="content", rvslots="main", redirects="1", titles=title)
+    d = api_get(api=api, action="query", prop="revisions", rvprop="content", rvslots="main", redirects="1", titles=title)
     page = d["query"]["pages"][0]
     if page.get("missing") or "revisions" not in page:
         return title, None

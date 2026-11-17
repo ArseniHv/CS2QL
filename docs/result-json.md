@@ -7,13 +7,13 @@ The CLI and the API return the same JSON. This page is the contract. Milestone 5
 - **Determinism:** the same query hash and dataset version give the same JSON, byte for byte, apart from `computed_at`.
 - **Rounding:** every rate, interval bound, baseline and mean is rounded half-even to 4 decimal places and written as a JSON number. Counts are integers.
 - **Absent values:** a value that doesn't apply is `null`, never left out. A `count` measure has `"rate": null`, for example.
-- **Versioning:** `"vetoql"` is the contract version. Adding a field doesn't change it. Removing or renaming one does.
+- **Versioning:** `"cs2ql"` is the contract version. Adding a field doesn't change it. Removing or renaming one does.
 
 ## Success
 
 ```json
 {
-  "vetoql": "1",
+  "cs2ql": "1",
   "query": {
     "text": "series bo3 where score = 2-1 and date >= 2025-03-01\nmeasure winner = map[1].winner",
     "canonical": "series bo3\nwhere score = 2-1 and date >= 2025-03-01\nmeasure winner = map[1].winner",
@@ -93,7 +93,7 @@ A query that doesn't compile returns no result, only errors:
 
 ```json
 {
-  "vetoql": "1",
+  "cs2ql": "1",
   "query": { "text": "series bo3 measure map[3].winner = winner", "canonical": null, "hash": null },
   "errors": [
     {

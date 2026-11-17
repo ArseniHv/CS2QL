@@ -1,0 +1,23 @@
+# Local PostgreSQL for CS2QL. Start it with:  docker compose up -d
+# Local development only: the default password isn't a secret. Override any value with environment variables.
+name: cs2ql  # fixed, so container and volume names don't depend on the folder name
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${CS2QL_DB_NAME:-cs2ql}
+      POSTGRES_USER: ${CS2QL_DB_USER:-cs2ql}
+      POSTGRES_PASSWORD: ${CS2QL_DB_PASSWORD:-cs2ql}
+    ports:
+      - "${CS2QL_DB_PORT:-5432}:5432"
+    volumes:
+      - cs2ql-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  cs2ql-data:

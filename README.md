@@ -1,4 +1,6 @@
-# VetoQL
+# CS2QL
+
+*Formerly VetoQL.*
 
 A typed query language for professional Counter-Strike 2 series statistics. Every answer is reproducible, shows the matches behind it, and says whether the number is actually surprising.
 
@@ -19,7 +21,7 @@ control strength
 
 ## Prior art
 
-VetoQL builds on ideas from:
+CS2QL builds on ideas from:
 
 - **SDQL**, a query language for traditional sports statistics, with previous-game references such as `p:W`.
 - **SportSQL**, an academic natural-language-to-SQL system for the Premier League.
@@ -34,7 +36,7 @@ VetoQL builds on ideas from:
 
 Raw data isn't committed. See [data/README.md](data/README.md) for how to get it. Derived data stays under its source's licence. If you hold rights to any of this data and want it removed, open an issue.
 
-VetoQL is a non-commercial project. It has no betting features and isn't affiliated with any of the sites above.
+CS2QL is a non-commercial project. It has no betting features and isn't affiliated with any of the sites above.
 
 ## Licence
 

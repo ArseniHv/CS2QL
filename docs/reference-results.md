@@ -5,7 +5,9 @@ These numbers come from the prototype CSV, and the product must reproduce them. 
 ## Source and validation
 
 - **Data:** `map_picks_last6m_top50.csv` from [lc-leonardo/cs2-match-prediction](https://github.com/lc-leonardo/cs2-match-prediction). The data comes from bo3.gg and covers 2025-03-25 to 2025-09-12, with teams chosen as the top 50 by earnings. Download steps are in `data/README.md`.
-- **Reproduce:** `python research/bo3_first_map.py data/map_picks_last6m_top50.csv`. Last reproduced exactly on 2026-11-06.
+- **Reproduce:**
+  - Original script: `python research/bo3_first_map.py data/map_picks_last6m_top50.csv` (reproduced exactly on 2026-11-06).
+  - Through the product: the Java ingest loads the CSV (`gradlew.bat :ingest:run --args="prototype"`), and `ReferenceResultsTest` runs the hand-written SQL from `docs/examples.md` on PostgreSQL 18. All checks passed on 2026-11-17. The test is skipped where the CSV is missing, such as in CI, because the CSV can't be committed.
 - **Validation:**
   1. Group rows by `match_id` and sort by `map_order`. In this file `map_order` is a veto step, not play order: 3 and 4 are picks and 7 is the decider.
   2. Keep series whose steps are unique and whose winners took part in the match.

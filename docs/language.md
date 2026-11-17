@@ -1,8 +1,8 @@
-# VetoQL language, v1
+# CS2QL language, v1
 
 **Status: frozen on 2026-11-17.** Any change to v1 needs an entry in `docs/decisions.md`.
 
-VetoQL asks questions about professional CS2 series and answers them with a rate, a sample size, a confidence interval, a baseline and the matches behind the number. Examples with their SQL, checked on real data, are in `docs/examples.md`. The schema they target is `docs/schema.sql`. Files use the extension `.vql`.
+CS2QL asks questions about professional CS2 series and answers them with a rate, a sample size, a confidence interval, a baseline and the matches behind the number. Examples with their SQL, checked on real data, are in `docs/examples.md`. The schema they target is `db/src/main/resources/db/migration/V1__schema.sql`. Files use the extension `.cs2ql`.
 
 ## Principles
 
@@ -13,7 +13,7 @@ VetoQL asks questions about professional CS2 series and answers them with a rate
 
 ## A query at a glance
 
-```vql
+```cs2ql
 series bo3                      # grain and optional format
 pov t = map[1].picker           # bind a team role per row (optional)
 where map[1].winner != t        # filter (optional)

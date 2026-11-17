@@ -1,8 +1,8 @@
--- VetoQL logical schema (draft, Milestone 1).
+-- CS2QL schema, Flyway migration V1.
 --
--- The hand-written SQL in docs/examples.md targets this schema, and research/m1/run_examples.py runs it on
--- PostgreSQL 18. Milestone 2 turns it into Flyway migrations. One dataset version lives in one PostgreSQL schema,
--- so queries never need a version filter.
+-- The db module applies it into one PostgreSQL schema per dataset version, so queries never need a version
+-- filter. The hand-written SQL in docs/examples.md targets it, and research/m1/run_examples.py also applies it
+-- directly. Never edit an applied migration: add V2, V3 and so on.
 
 CREATE TABLE dataset_versions (
     id            text PRIMARY KEY,           -- e.g. 'prototype-2025-09'

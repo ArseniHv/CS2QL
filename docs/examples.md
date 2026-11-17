@@ -1,6 +1,6 @@
 # Example queries
 
-Twenty questions, each written as a VetoQL query with the SQL it should compile to. The SQL is hand-written against `docs/schema.sql`, and `research/m1/run_examples.py` runs every block on PostgreSQL 18 with the prototype data loaded. The result lines below come from that run. Milestone 3 uses these as differential tests: compiled query vs this SQL on the same data.
+Twenty questions, each written as a CS2QL query with the SQL it should compile to. The SQL is hand-written against `db/src/main/resources/db/migration/V1__schema.sql`, and `research/m1/run_examples.py` runs every block on PostgreSQL 18 with the prototype data loaded. The result lines below come from that run. Milestone 3 uses these as differential tests: compiled query vs this SQL on the same data.
 
 **Conventions**
 
@@ -43,7 +43,7 @@ Twenty questions, each written as a VetoQL query with the SQL it should compile 
 
 Original example (a). The original adds `control strength`; Q12 shows that part.
 
-```vql
+```cs2ql
 series bo3 where score = 2-1 and date >= 2025-03-01
 measure winner = map[1].winner
 ```
@@ -67,7 +67,7 @@ On prototype data: 198/394 = 50.3% (reference and differential, checked)
 
 If every map were a coin flip, the map 1 winner would take the series 75% of the time, not 50%.
 
-```vql
+```cs2ql
 series bo3
 measure winner = map[1].winner
 ```
@@ -88,7 +88,7 @@ On prototype data: 708/904 = 78.3% (reference and differential, checked)
 
 Original example (b). `t` is bound to the team that picked map 1, separately for each series.
 
-```vql
+```cs2ql
 series bo3
 pov t = map[1].picker
 where map[1].winner != t
@@ -116,7 +116,7 @@ On prototype data: 74/466 = 15.9% (reference and differential, checked)
 
 Original example (c). With `pov t = any`, each series yields one row per team. Only the team that came back matches `LWW`, so each reverse sweep counts once. The compiler checks the pattern against the pattern grammar, then binds it anchored at both ends.
 
-```vql
+```cs2ql
 series bo3
 pov t = any
 where maps(t) ~ "LWW"
@@ -138,7 +138,7 @@ On prototype data: n = 196 reverse sweeps (reference and differential, checked)
 
 Original example (d). `prev(t)` is t's previous series in any format, in strict chronological order. Rows with no previous series in the dataset are excluded and counted.
 
-```vql
+```cs2ql
 series bo3
 pov t = any
 where prev(t).lost and days_since(prev(t)) <= 3
@@ -181,7 +181,7 @@ On prototype data: 188/350 = 53.7%, expected 0.498 (excluded, no previous series
 
 Original example (e), at maps grain. `teams = {A, B}` means exactly these two teams, in either slot.
 
-```vql
+```cs2ql
 maps where teams = {Vitality, Spirit} and date >= 2025-01-01
 measure winner = Vitality
 group by name
@@ -208,7 +208,7 @@ On prototype data: Anubis: 1/1 = 100.0%; Mirage: 2/2 = 100.0%; Nuke: 1/2 = 50.0%
 
 At maps grain, `picker` doesn't exist on deciders. The query has to say `not decider`, or it fails to compile (see G12).
 
-```vql
+```cs2ql
 maps bo3 where not decider
 measure winner = picker
 group by number
@@ -236,7 +236,7 @@ On prototype data: 1: 438/904 = 48.5%; 2: 521/903 = 57.7% (excluded, no picker: 
 
 `group by` accepts a condition, so the result has a `true` and a `false` group.
 
-```vql
+```cs2ql
 series bo3
 pov t = map[1].winner
 measure winner = t
@@ -264,7 +264,7 @@ On prototype data: true: 316/438 = 72.1%; false: 392/466 = 84.1% (reference and 
 
 ### Q09: Bouncing back on map 2 after losing own map 1 pick
 
-```vql
+```cs2ql
 series bo3
 pov t = map[1].picker
 where map[1].winner != t
@@ -293,7 +293,7 @@ On prototype data: 169/466 = 36.3% (differential, checked)
 
 `stronger` is the team with the higher rating before the series. Ties and missing ratings are excluded and counted. `map[3]` is allowed only because `score = 2-1` guarantees a third map.
 
-```vql
+```cs2ql
 series bo3
 pov t = stronger
 where score = 2-1
@@ -330,7 +330,7 @@ On prototype data: 227/394 = 57.6% (reference and differential, checked)
 
 ### Q11: ...split by who won map 1
 
-```vql
+```cs2ql
 series bo3
 pov t = stronger
 where score = 2-1
@@ -373,7 +373,7 @@ On prototype data: true: 123/215 = 57.2%; false: 104/179 = 58.1% (reference and 
 
 In a 2-1 series the map 2 winner levelled the series. `control strength` adds the rate expected from ratings. Here that's the average chance that t wins one map against that opponent.
 
-```vql
+```cs2ql
 series bo3
 pov t = map[2].winner
 where score = 2-1
@@ -414,7 +414,7 @@ On prototype data: 196/394 = 49.7%, expected 0.498 (reference and differential, 
 
 `streak(t)` is t's run coming into this series: positive for wins, negative for losses, 0 with no history. It's a gaps-and-islands problem: within a run of equal results, `team_seq` minus the position among equal results stays constant.
 
-```vql
+```cs2ql
 series
 pov t = any
 where streak(t) >= 3
@@ -461,7 +461,7 @@ On prototype data: 152/246 = 61.8%, expected 0.510 (differential, checked)
 
 ### Q14: Next series after a reverse sweep
 
-```vql
+```cs2ql
 series
 pov t = any
 where prev(t).maps ~ "LWW"
@@ -502,7 +502,7 @@ On prototype data: 92/186 = 49.5%, expected 0.495 (excluded, no previous series:
 
 `series(t, n)` is t's last n results before this series, oldest first. Patterns must match the whole window. Rows with fewer than n earlier series are excluded and counted.
 
-```vql
+```cs2ql
 series
 pov t = any
 where series(t, 5) ~ "L*W?L*"
@@ -531,7 +531,7 @@ On prototype data: 100/200 = 50.0% (excluded, short history: 608) (differential,
 
 The coin-flip baseline is 11/16 = 68.75%: after taking map 1, a team needs 2 of the next 4 coin flips.
 
-```vql
+```cs2ql
 series bo5
 measure winner = map[1].winner
 ```
@@ -552,7 +552,7 @@ On prototype data: 11/16 = 68.8% (differential, checked)
 
 In MR12, a map that goes past 24 rounds went to overtime.
 
-```vql
+```cs2ql
 maps
 measure overtime
 group by name
@@ -575,7 +575,7 @@ On prototype data: Ancient: 0/0 (excluded, no rounds: 352); Anubis: 0/0 (exclude
 
 ### Q18: Spirit's first ban
 
-```vql
+```cs2ql
 series
 pov t = Spirit
 measure count
@@ -606,7 +606,7 @@ On prototype data: excluded (key missing): n = 26 (no bans in this source) (runs
 
 `decider_map` is the map left after the veto, whether or not it was played.
 
-```vql
+```cs2ql
 series bo3
 measure maps_played = 3
 group by decider_map
@@ -633,7 +633,7 @@ On prototype data: excluded (key missing): 0/510 = 0.0%; Nuke: 76/76 = 100.0%; M
 
 ### Q20: Maps played per series, by format
 
-```vql
+```cs2ql
 series
 measure avg maps_played
 group by format
