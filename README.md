@@ -4,7 +4,7 @@
 
 A typed query language for professional Counter-Strike 2 series statistics. Every answer is reproducible, shows the matches behind it, and says whether the number is actually surprising.
 
-> **Status:** early. The data check is done, and the [v1 language spec](docs/language.md) is frozen, with [20 checked examples](docs/examples.md). There's no compiler or web app yet. See [PLAN.md](PLAN.md).
+> **Status:** in development. The [v1 language spec](docs/language.md) is frozen, with [20 checked examples](docs/examples.md). Liquipedia data loads into PostgreSQL as versioned datasets ([ingest](docs/ingest.md)). The [compiler and CLI](docs/compiler.md) run filters, rates, counts, averages and groups. Roles, patterns, statistics and the web app are next. See [PLAN.md](PLAN.md).
 
 ## What it will do
 
@@ -30,8 +30,8 @@ CS2QL builds on ideas from:
 
 ## Data and credits
 
-- Match and map results: [Counter-Strike Pro Matches](https://www.kaggle.com/datasets/ektarr/counter-strike-pro-matches) by Maxim (Kaggle `ektarr`), CC BY-SA 4.0. The uploader says the data was collected from [cybersport.ru](https://cybersport.ru/).
-- Map order checks: [Liquipedia](https://liquipedia.net/counterstrike/Main_Page), CC BY-SA 3.0, through its public API.
+- Match and map results: [Liquipedia](https://liquipedia.net/counterstrike/Main_Page) contributors, CC BY-SA 3.0, through its public API.
+- Cross-check: [Counter-Strike Pro Matches](https://www.kaggle.com/datasets/ektarr/counter-strike-pro-matches) by Maxim (Kaggle `ektarr`), CC BY-SA 4.0. The uploader says the data was collected from [cybersport.ru](https://cybersport.ru/).
 - Prototype map picks (research and tests only): [lc-leonardo/cs2-match-prediction](https://github.com/lc-leonardo/cs2-match-prediction), data from bo3.gg.
 
 Raw data isn't committed. See [data/README.md](data/README.md) for how to get it. Derived data stays under its source's licence. If you hold rights to any of this data and want it removed, open an issue.

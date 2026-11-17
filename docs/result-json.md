@@ -1,6 +1,6 @@
 # Result JSON, v1
 
-The CLI and the API return the same JSON. This page is the contract. Milestone 5 fills in the statistics, but the shape is fixed now, so the CLI, API and web app can be built against it.
+The CLI and the API return the same JSON. This page is the contract. Milestone 5 fills in the statistics, but the shape is fixed now, so the CLI, API and web app can be built against it. Until then, `ci` and `baseline` are `null` in every result and group.
 
 ## Rules
 
@@ -81,7 +81,7 @@ The JSON above shows its shape, not real output: the W110 warning only appears f
 | `result.baseline.verdict` | string | Plain-language reading. It uses "consistent with" or "no sign of", never causal words |
 | `groups` | array | One entry per group, each with a `key` object (`{"lan": true}`) and its own `n`, `k`, `rate`, `mean`, `ci` and `baseline`. The excluded group has `"key": null` |
 | `excluded` | array | `{"reason": "no previous series", "rows": 159}`, one entry per reason. Never left out when rows were dropped |
-| `warnings` | array | `code`, `message`, `line` and `column`. The last two are `null` when no part of the query is at fault |
+| `warnings` | array | `code`, `message`, `hint`, `line` and `column`. `hint` is `null` when there's nothing to suggest. `line` and `column` are `null` when no part of the query is at fault |
 | `evidence.sql`, `evidence.params` | string, array | The generated SQL as shown to users, and its parameters in order |
 | `evidence.rows` | object | How many matches are behind the number, and where to list them |
 | `permalink` | string | Stable link built from the hash and dataset version |
