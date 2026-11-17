@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Load the prototype CSV (bo3.gg, Mar to Sep 2025) into the schema in docs/schema.sql.
+"""Load the prototype CSV (bo3.gg, Mar to Sep 2025) into the schema in db/src/main/resources/db/migration/V1__schema.sql.
 
 The BO3 rules are the reference rules from docs/reference-results.md, so the loaded data must give 904 BO3s
 (510 at 2-0 and 394 at 2-1). BO1s and BO5s are kept too, because history functions such as prev(t) and

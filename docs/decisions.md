@@ -88,3 +88,38 @@ bo3.gg would only add who picked and banned each map. The results layer has to c
 
 ## 2026-11-17: HLTV-derived third-party datasets are for research only
 Datasets scraped from HLTV, such as the CC0-labelled `griffindesroches` Kaggle set with veto details, may be used to cross-check other sources, but never for public results. A scraper's licence label doesn't grant rights the scraper doesn't hold, and building on them would undercut the rule against scraping HLTV ourselves.
+
+## 2026-11-17: bo3.gg dropped; team-level vetoes are out of v1's public data
+The author doubts bo3.gg would agree, and it would only add 5 of the 20 example questions. So no request will be sent, and the draft is deleted. Public datasets get map-level veto facts from Liquipedia: played maps, play order, the decider and, once built, banned maps by elimination. `picks`, `bans` and `veto_order` stay in the language as capabilities, so `map[n].picker` and `first_ban(t)` fail with E501 on public data. They keep working on the prototype CSV, which still drives the reference tests. This supersedes the plan to ask bo3.gg.
+
+## 2026-11-17: Project renamed from VetoQL to CS2QL
+With bo3.gg dropped, public data has no team-level vetoes, so "VetoQL" promised something the product can't deliver. CS2QL says the domain at a glance, matches the data (CS2 only, from October 2023), echoes SDQL, and was free on GitHub, PyPI and npm when checked. Query files become `.cs2ql`, and the Result JSON version key becomes `"cs2ql"`. That's the only change to the frozen v1 spec: a rename, with no change in meaning. Rejected:
+- CSQL: 197 GitHub repos, plus taken PyPI and npm names.
+- DeciderQL: memorable, but needs explaining.
+- SeriesQL: reads as time series to database people.
+- Keeping VetoQL.
+
+Earlier entries keep the old name as history.
+
+## 2026-11-17: Liquipedia confirmed as the primary results source
+The coverage pilot found all 54 sampled Kaggle BO3s on Liquipedia (95% CI 93.4-100%), evenly across tiers 1 to 3 and 2024 to 2026. Map order agreed in 51 of 53, and only one map's round score differed. Ingest will list Liquipedia's events by tier and date and fetch every subpage, rather than searching by event name: search found the right page for only 43 of 54. Kaggle stays as a cross-check. Details: `research/m2/coverage-pilot.md`.
+
+## 2026-11-17: Ingest every CS2 tier, 50 pages per request
+Liquipedia has 4,436 finished CS2 events (S 81, A 82, B 550, C 3,723), with 4,724 pages to fetch. At 50 pages per request, that's about 95 requests, roughly 4 minutes at one request every 2.5 seconds. Cost isn't a reason to cut tiers, so ingest S to C and record `tier` on every event. Queries filter with `tier` when they need to; v1 has no default tier filter. Updates compare `lastrevid` (50 pages per `prop=info` request) and refetch only changed pages. Events are found through `Category:CS2 Tournaments`, and match pages through the hidden `Category:Pages storing into original match table`, assigned to the event with the longest title prefix. Rejected: limiting to S+A+B to save time, which would save under 4 minutes and lose most of the events. Details: `research/m2/coverage-pilot.md`.
+
+## 2026-11-17: A team is its Liquipedia page; codes resolve through template expansion
+Matches name teams by codes (`tl`), and the code data isn't stored as readable wiki pages. So codes are resolved by `action=expandtemplates` on `{{Team|code|date}}`. The link target is the team's identity, and the display text is its name at that date. Calls are batched in POSTs, at most one every 30 seconds, and cached per code and date. Result: 8,348 of 8,348 codes resolve to 7,723 teams. Codes and display names become dated aliases. 56 codes switch team over time and are resolved per match date. Rejected: Kaggle's `team_id` (new for almost every appearance), and name-only matching, which can't tell rebrands from different teams.
+
+## 2026-11-17: v1 loads BO1, BO3 and BO5 matches with played maps
+The first full pull has 70,852 two-team finished matches. 66,675 have played maps (BO3 44,789, BO1 20,900, BO5 548, BO2 437), and 98.9% of those have a name and round score on every map. v1 loads BO1, BO3 and BO5 with at least one played map. Forfeits (4,012), BO2s, 1v1s, unparsable dates and duplicates are rejected and counted by reason, as the undefined-values rule requires. Rejected: loading forfeits as series with no maps. They'd need special cases in `score`, `maps_played` and every map-level query, for no analytical gain.
+
+## 2026-11-17: Build setup
+- **Gradle:** the 9.9.1 wrapper, with the wrapper jar and distribution checked against Gradle's published SHA-256 sums. Dependencies are pinned in `gradle/libs.versions.toml` to releases at least two weeks old.
+- **Shared settings:** they live in the root `build.gradle.kts` (`subprojects`): Java 21, `-Xlint:all -Werror`, JUnit Platform, plus the configuration cache. Rejected for now: `buildSrc` convention plugins, which need the Kotlin DSL plugin and slow every build for a one-module project. Move to them when there are more than three modules.
+- **Modules:** they're added when a milestone needs them. Only `db` exists so far, rather than empty placeholders for the whole planned layout.
+
+## 2026-11-17: A `db` module owns the schema; one PostgreSQL schema per dataset version
+The schema moved from `docs/schema.sql` to the Flyway migration `db/src/main/resources/db/migration/V1__schema.sql`, so there's a single source of truth. The M1 example runner reads it from there. `Migrations.migrate(url, user, password, schema)` applies migrations to one dataset version's schema, and only plain lower-case identifiers are accepted, since the name ends up in SQL. `db` is a module of its own because both `ingest` (loading) and `core`'s tests (golden and differential SQL in Milestone 3) need the schema. `core` will take it as a test dependency only, so its main code still depends on nothing project-specific. Applied migrations are never edited; changes go in V2, V3 and so on.
+
+## 2026-11-17: JUnit 6 instead of JUnit 5
+JUnit 6 is the current line (6.1.3), with the same Jupiter API, and JUnit 5 is in maintenance. Testcontainers 2.0.5 is used without its JUnit extension, so containers start in `@BeforeAll`, which keeps the two version lines independent. Rejected: pinning JUnit 5 only because the stack table said so.

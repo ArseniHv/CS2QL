@@ -10,6 +10,8 @@ Everything in this folder except this file is gitignored. Never commit raw data 
 | `cs2_tier1_games.csv`, `cs2_tier2_games.csv`, `cs2_tier3_games.csv` | Same Kaggle dataset | Same | Event tier. Together they split the all-tiers file exactly |
 | `players.csv`, `teams.csv`, `tournaments.csv` | Same Kaggle dataset | Same | Lookups (`tournaments.csv` has one `tournament` column, not the documented id and name) |
 | `liquipedia_cache/` | Created by `research/liquipedia_client.py` from Liquipedia's MediaWiki API | CC BY-SA 3.0, attribute Liquipedia | Cached API responses, so re-runs make no requests |
+| `liquipedia_events.csv` | `research/m2/list_events.py` | Derived from Liquipedia, CC BY-SA 3.0 | One row per CS2 event: tier, LAN, status, match pages |
+| `liquipedia_team_codes.csv`, `liquipedia_team_expansions.json` | `research/m2/team_codes.py` | Derived from Liquipedia, CC BY-SA 3.0 | Team code to team page and dated name |
 | `map_picks_last6m_top50.csv` | [lc-leonardo/cs2-match-prediction](https://github.com/lc-leonardo/cs2-match-prediction) `Dataset/` (repo MIT, data from bo3.gg) | Prototype and tests only | `docs/reference-results.md` |
 
 ## Getting the Kaggle files

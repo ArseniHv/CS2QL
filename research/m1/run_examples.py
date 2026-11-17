@@ -23,8 +23,8 @@ import prototype
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "docs" / "examples.md"
-SCHEMA = ROOT / "docs" / "schema.sql"
-CONTAINER = "vetoql-m1"
+SCHEMA = ROOT / "db" / "src" / "main" / "resources" / "db" / "migration" / "V1__schema.sql"
+CONTAINER = "cs2ql-m1"
 IMAGE = "postgres:18"
 
 
@@ -35,7 +35,7 @@ def docker(*args, stdin=None, check=True):
                           check=check)
 
 
-def psql(script, database="vetoql"):
+def psql(script, database="cs2ql"):
     r = docker("exec", "-i", CONTAINER, "psql", "-U", "postgres", "-d", database, "-q", "--csv",
                "-v", "ON_ERROR_STOP=1", stdin=script, check=False)
     if r.returncode != 0:
@@ -53,7 +53,7 @@ def start_database(load_script):
     time.sleep(1)  # the image restarts the server once after initdb
     for _ in range(30):
         try:
-            psql("CREATE DATABASE vetoql;", database="postgres")
+            psql("CREATE DATABASE cs2ql;", database="postgres")
             break
         except RuntimeError:
             time.sleep(1)
