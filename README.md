@@ -1,0 +1,41 @@
+# VetoQL
+
+A typed query language for professional Counter-Strike 2 series statistics. Every answer is reproducible, shows the matches behind it, and says whether the number is actually surprising.
+
+> **Status:** early. The data check is done and the language spec is next. There's no compiler or web app yet. See [PLAN.md](PLAN.md).
+
+## What it will do
+
+```
+series bo3 where score = 2-1 and date >= 2025-03-01
+measure winner = map[1].winner
+control strength
+```
+
+- **Deterministic:** the same query on the same dataset version always gives the same answer.
+- **Series-aware:** map order, team roles (`map[1].picker`), win/loss patterns (`maps(t) ~ "LWW"`) and vetoes.
+- **Honest statistics:** sample size, 95% confidence interval, the right baseline, strength control and warnings on every result.
+- **Evidence:** the matches behind each number, the generated SQL and a permanent link.
+
+## Prior art
+
+VetoQL builds on ideas from:
+
+- **SDQL**, a query language for traditional sports statistics, with previous-game references such as `p:W`.
+- **SportSQL**, an academic natural-language-to-SQL system for the Premier League.
+- **HLTV Brain**, HLTV's AI assistant for CS statistics.
+- **csdb.gg, bo3.gg and other CS2 stats sites**, which cover head-to-head records, vetoes and match data.
+
+## Data and credits
+
+- Match and map results: [Counter-Strike Pro Matches](https://www.kaggle.com/datasets/ektarr/counter-strike-pro-matches) by Maxim (Kaggle `ektarr`), CC BY-SA 4.0. The uploader says the data was collected from [cybersport.ru](https://cybersport.ru/).
+- Map order checks: [Liquipedia](https://liquipedia.net/counterstrike/Main_Page), CC BY-SA 3.0, through its public API.
+- Prototype map picks (research and tests only): [lc-leonardo/cs2-match-prediction](https://github.com/lc-leonardo/cs2-match-prediction), data from bo3.gg.
+
+Raw data isn't committed. See [data/README.md](data/README.md) for how to get it. Derived data stays under its source's licence. If you hold rights to any of this data and want it removed, open an issue.
+
+VetoQL is a non-commercial project. It has no betting features and isn't affiliated with any of the sites above.
+
+## Licence
+
+Code: [MIT](LICENSE). Data keeps its own licence (see above).

@@ -1,0 +1,8 @@
+# Normalise line endings so scripts work in Docker and CI, not just on Windows
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.jar binary
+*.png binary
+*.gif binary

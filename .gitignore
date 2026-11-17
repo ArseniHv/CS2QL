@@ -1,0 +1,36 @@
+# Data: never commit raw data or API keys (see data/README.md)
+data/*
+!data/README.md
+
+# Secrets
+.env
+*.env
+!.env.example
+
+# Gradle / Java
+.gradle/
+build/
+out/
+*.class
+*.log
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# Node / frontend
+node_modules/
+dist/
+
+# Python (research scripts)
+__pycache__/
+*.pyc
+.venv/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
