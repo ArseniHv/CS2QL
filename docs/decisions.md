@@ -123,3 +123,42 @@ The schema moved from `docs/schema.sql` to the Flyway migration `db/src/main/res
 
 ## 2026-11-17: JUnit 6 instead of JUnit 5
 JUnit 6 is the current line (6.1.3), with the same Jupiter API, and JUnit 5 is in maintenance. Testcontainers 2.0.5 is used without its JUnit extension, so containers start in `@BeforeAll`, which keeps the two version lines independent. Rejected: pinning JUnit 5 only because the stack table said so.
+
+## 2026-11-17: Java ingest design for Liquipedia
+- **Shared cache.** The Java client builds cache keys exactly like the Python research client: Python-style URL encoding, then SHA-256 of the sorted query, with the API URL prefixed for other wikis. Both share `data/liquipedia_cache/`, and a test pins Python's keys. Re-runs and `--offline` runs make no requests. Rejected: a separate Java cache, which would refetch everything.
+- **Match identity.** A match is its container id (`{{Matchlist|id=...}}` or `{{Bracket|id=...}}`) plus its key (`R1M1`, or `M3` for the third match in a list). Matches outside any container get the page title and position.
+- **Format** comes from the number of map slots: 1, 3 or 5. Two-slot matches are rejected as unclear, because a BO2 and a BO3 2-0 without its decider look the same. Every other failure is rejected with a named reason and counted: forfeits, 1v1s, unresolved teams, no date, impossible or undecided series, maps after the series was decided, and duplicates.
+- **Time.** Zone abbreviations come from Liquipedia's own `Module:Timezone/Data`, so `CST` means China, as on the wiki. `played_on` is the UTC date when the start time is known. Teams resolve by the date as written, which is what the wiki's templates use.
+- **Teams.** `teams.name` is the Liquipedia page title, the identity. Codes, display names and the title become aliases with date ranges.
+- **Dataset versions.** The hash is SHA-256 over canonical rows in canonical order, and the schema is named `lp_` plus 12 hex digits of it. Loading the same content again is recognised and skipped. Different content can never overwrite an existing schema. Series ids follow canonical order: date, then start time with unknown times last, then event, then source id.
+- **JSON:** Jackson 3.2.4, the newest release at least two weeks old.
+
+## 2026-11-17: Dataset scope: CS2 era, competitive map pool, no default maps
+- **Era:** series before CS2's release (27 September 2023) are rejected (755). They were played on CS:GO, and `Category:CS2 Tournaments` includes some earlier events.
+- **Map pool:** played maps must be in the CS2-era competitive pool: Ancient, Anubis, Cache, Dust2, Inferno, Mirage, Nuke, Overpass, Train and Vertigo. Series on aim, fun or showmatch maps are rejected (15). Map names are canonicalised, so `Dust 2` and `Dust II` both become `Dust2`.
+- **Fake maps:** a played map named `Default` is a map advantage or default win, not a real map, so the series is rejected (184). Counting it would have corrupted every `map[1]` statistic for those series.
+
+Rejected:
+- Keeping CS:GO-era series under a flag, which can't be done in v1's language anyway.
+- Stripping default maps and treating them as advantages, which would need format rules the language doesn't have.
+
+## 2026-11-17: Never iterate Set.of or Map.of where order reaches output
+`Set.of` and `Map.of` iteration order changes between JVM runs. `MatchParser` walked container types from a `Set.of`, so match order on a page, and with it which copy of a duplicate was kept, could vary between runs. A test caught it. Fixed collections are now `List.of` or sorted maps, and output order is document order. The dataset hash is verified by running twice.
+
+## 2026-11-17: Strength is one hidden Elo rating per team, tuned on early data and tested on later data
+The author's choices:
+- Strength stays hidden. It's a statistical control for `control strength`, `stronger`/`weaker` and `elo(t)`, never a ranking.
+- One overall rating per team. Per-map ratings would mostly measure who picked the map.
+
+Design:
+- **Per map:** ratings predict map wins, matching the baseline model. Updates are applied after each series, from strictly earlier series only.
+- **Start:** by the tier of a team's first event. New teams get double K for 20 maps. Ratings built on fewer than 10 maps count as missing.
+
+Settings (K 16, new-team factor 2, tier spread 150) are the best of 144 by log loss on 2024-03 to 2025-08. On 2025-09 onward the log loss is 0.6478, against 0.6931 for a coin flip, and maps are calibrated within about 1 point from 10% to 90%.
+
+Rejected:
+- Glicko: its uncertainty tracking isn't needed while a provisional rule exists, and it's harder to explain.
+- Per-map ratings, as above.
+- Tuning on the test window.
+
+Known gap: BO3 series chances from p²(3 − 2p) overstate the favourite by about 2 points (66.5% expected, 64.5% observed), because maps aren't independent. Milestone 5 must correct or flag this. Details: `docs/elo.md`.

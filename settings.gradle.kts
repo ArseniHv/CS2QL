@@ -8,3 +8,4 @@ dependencyResolutionManagement {
 
 // Modules are added when a milestone needs them (see PLAN.md and the planned layout in docs).
 include("db")
+include("ingest")
