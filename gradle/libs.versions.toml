@@ -5,6 +5,7 @@ postgresql = "42.7.14"
 junit = "6.1.3"
 testcontainers = "2.0.5"
 jackson = "3.2.4"
+antlr = "4.13.2"
 
 [libraries]
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
@@ -16,3 +17,5 @@ junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 jackson-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson" }
+antlr-tool = { module = "org.antlr:antlr4", version.ref = "antlr" }
+antlr-runtime = { module = "org.antlr:antlr4-runtime", version.ref = "antlr" }

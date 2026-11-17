@@ -180,3 +180,47 @@ The cross-check joins 98.2% of Kaggle's complete series to Liquipedia without te
 Two items move:
 - Incremental updates go to Milestone 7, where a deployed site needs them.
 - Banned maps by elimination go to Milestone 4, since they need map-pool history.
+
+## 2026-11-17: Original example (b) moves from Milestone 3 to Milestone 4
+Milestone 3's done-criterion asked for original (b), which is Q03, `pov t = map[1].picker`. Roles are Milestone 4's subject, so Milestone 3 would have had to build half of them. Milestone 3 now ends on Q01 (198/394) and Q02 (708/904) from the CLI, with differential tests for the seven examples that need no roles, patterns, history or strength: Q01, Q02, Q06, Q16, Q17, Q19 and Q20. The E501 capability check moves into Milestone 3, since semantic analysis is where it lives and Q17 and Q19 need it on the prototype. "Did you mean" suggestions were listed as optional, but E102 already requires them.
+
+## 2026-11-17: Monthly refresh builds a new version from a revision snapshot
+New data comes from a monthly `refresh` command (Milestone 7, can be pulled forward):
+- a live listing with `lastrevid`
+- fetches of only new and changed revisions, by revision id
+- a full offline rebuild, a change report, and an explicit `promote`
+
+Old pages must be re-read: 84% of match pages from events that ended at least four months earlier were edited more than 30 days later. Most edits are maintenance, but there are also moves, renames and fixes.
+
+Rejected:
+- **A date-window pull:** the API lists by category, not date, and it would miss edits to old pages.
+- **Editing a loaded version in place:** it breaks permalinks and determinism.
+- **Automatic promotion:** a site-wide template change can break the parser, so a person reads the report first.
+
+## 2026-11-17: Compiler structure for Milestone 3
+- **Grammar:** separate lexer and parser grammars, with grammar files at the source root and the Java package set by the Gradle task. Package folders broke ANTLR's lookup of the lexer's tokens file. Keywords such as `maps`, `series` and `winner` are tokens, but the parser's `ident` rule accepts them as names, so `maps(t)`, `series.winner` and `format = bo3` work.
+- **`group by`:** the parser accepts any number of keys, so that more than two gives E404 at the third key instead of a bare syntax error.
+- **Catalog:** `core` sees a dataset only through a `Catalog` interface. The CLI fills a `SimpleCatalog` from the database.
+- **Runner location:** the JDBC runner, Result JSON and text output live in `cli` for now. They move to a shared module when the API needs them (Milestone 7).
+- Rejected: straight AST-to-SQL. The plan stage is where column pruning and join elimination happen, and where Milestones 4 and 5 add roles and statistics.
+
+## 2026-11-17: Name resolution details the spec leaves open
+- **Expected type:** a bare name or string takes its type from the other side of a comparison or `in`. With no context, a name is a team and a string is text.
+- **Unknown names:** a short lower-case name (one or two characters) that isn't a team is E104 (not bound). Longer names are E102, with up to three suggestions by edit distance.
+- **Ambiguous aliases:** an alias shared by several teams is E102 listing the candidates, never a guess. A canonical name beats an alias.
+- **Data values:**
+  - Maps resolve against the maps in the dataset.
+  - An unknown tier label is E201 with the dataset's tiers, since the spec has no code for it.
+- **No cascades:** an expression that already has an error produces no further errors. A name compared with it isn't resolved.
+- **Picker checks:** when a dataset lacks picks, `picker` gives E501 only, without E304 or E306 as well.
+
+## 2026-11-17: Missing data in SQL: three-valued `where`, strict measures
+- **`where`:** if the result is unknown because a value is missing (SQL's NULL), the row is excluded and counted under that value's reason. If the clause is false anyway, as in `lan and year = 2020` for a 2025 series, the row is simply filtered.
+- **Measure:** a row with any missing measure value is excluded, even when SQL could decide the expression without it. Counting only rows where `overtime or lan` happens to be decidable would bias the rate.
+- **Group key:** a missing key forms its own group.
+
+## 2026-11-17: E901 is a temporary "not supported yet" error
+Milestone 3 checks the whole language but plans only part of it. Roles, team functions, patterns, `veto[k]` and `control strength` stop at planning with E901, which names the milestone that adds them. E901 isn't part of the v1 spec, and it goes away when Milestone 5 is done.
+
+## 2026-11-17: Result JSON in Milestone 3
+`ci` and `baseline` are `null` until Milestone 5. Warnings carry a `hint`, like errors do; adding a field keeps the contract at version 1. Numbers are rounded half-even to 4 places and written without an exponent.
