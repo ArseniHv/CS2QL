@@ -44,3 +44,6 @@ Liquipedia gives played maps, order, decider and, by elimination, the banned set
 
 ## 2026-11-17: GitHub repo stays private until launch, commits use the noreply email
 The author prefers to hide early work. The cost is that the repo link in the Liquipedia User-Agent and the bo3.gg request 404s for others, so the User-Agent also carries the author's profile URL. Commits use `229994688+ArseniHv@users.noreply.github.com`, so the personal email never enters a history that will become public. Rejected: public from day one (author's call), and the personal Gmail.
+
+## 2026-11-17: One branch and one PR per milestone, merge commits, milestone tags
+Each milestone gets a branch and a PR into `main`, merged with a merge commit and tagged `m0` to `m8`. PRs give GitHub Actions a place to run from Milestone 2 on, and they leave a readable record of each step for the portfolio. Rejected: committing straight to `main`, which mixes half-done work into the default branch. Also rejected: squash merges, which hide the step-by-step commits.
