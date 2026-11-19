@@ -45,7 +45,7 @@ The database settings are the ingest's: `CS2QL_DB_URL`, `CS2QL_DB_USER`, `CS2QL_
 | Semantic analysis | `check.Analyzer` against a `check.Catalog` | Typed tree (`check.TExpr`), canonical form and hash, or errors |
 | Plan | `plan.Planner` | `plan.Plan`: scan, columns, filter, measure, keys, parameters |
 | SQL | `sql.SqlGenerator` | `sql.CompiledSql`: shown SQL with `$n`, executable SQL with `?` |
-| Run | `cli.QueryRunner` (JDBC) | `cli.Result`, then text or JSON |
+| Run | `engine.QueryRunner` (JDBC) | `engine.Result`, then text or JSON (shared by the CLI and the API) |
 
 `core` never touches the database. The CLI reads a version's capabilities, teams, aliases, maps and tiers into a `SimpleCatalog`, and semantic analysis resolves names against it.
 
@@ -115,7 +115,7 @@ The text and JSON both report exclusions, and W105 says so. `core/src/test/resou
 | `DiagnosticCoverageTest` | core | One query per error site in `Analyzer` (code, message, position), and every code in the `docs/language.md` table is tested somewhere |
 | `CanonicalPropertyTest` | core | jqwik: the canonical form is a fixed point, and layout, comments, case and aliases never change the hash |
 | `StatsPropertyTest` | stats | jqwik: interval, p-value, Benjamini-Hochberg and bootstrap properties; the fast bounded draw equals the JDK's |
-| `PropertyTest` | cli | jqwik: generated datasets and queries, run through the loader and PostgreSQL, against an independent evaluator (`docs/verification.md`) |
+| `PropertyTest` | engine | jqwik: generated datasets and queries, run through the loader and PostgreSQL, against an independent evaluator (`docs/verification.md`) |
 | `PrototypeReferenceTest` | cli | Q01 gives 198/394, Q02 708/904 and Q03 74/466 from the CLI on the prototype, and 17 examples match their hand-written SQL there; Q05 (Elo), Q17, Q18 and Q19 give E501. Local only, since the CSV can't be committed |
 
 Benchmarks and query plans: `./gradlew :cli:bench --args="--explain build/plans"` (`docs/verification.md`).
@@ -126,7 +126,7 @@ For a rate or an average the generator emits a second query, the **per-row query
 
 - `core/model/ScenarioModel` decides which parts of `measure`, `where` and the keys depend on this series' map results. The fixed parts inside those become inputs. Per row it enumerates the format's map sequences (2, 6 or 20) and gives P(measure | where, keys, role), with team A winning each map with probability 1/2 or from Elo. Planning an input must not add a column, join or parameter to the counts query; the planner checks this.
 - `stats` has no dependencies: `Wilson`, `ClusterBootstrap`, `Significance` (exact binomial and Poisson-binomial tests, the cluster-robust score test), `BenjaminiHochberg`, `Seeds` and `Normal`.
-- `cli/Statistics` puts them together per result and group, and writes the verdict. W104, W108 and W111 come from here.
+- `engine/Statistics` puts them together per result and group, and writes the verdict. W104, W108 and W111 come from here.
 
 ```bash
 cli/build/install/cs2ql/bin/cs2ql -e "series bo3 pov t = map[2].winner where score = 2-1 measure map[3].winner = t control strength"

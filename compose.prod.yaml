@@ -1,0 +1,71 @@
+# Production on one small VPS (docs/deploy.md): PostgreSQL, the API with the web app, and Caddy for HTTPS.
+#   cp deploy/env.example .env   # then fill in the values
+#   docker compose -f compose.prod.yaml up -d --build
+# Only Caddy publishes ports. The database and the API are reachable from inside this network only.
+name: cs2ql
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: cs2ql
+      POSTGRES_USER: cs2ql
+      POSTGRES_PASSWORD: ${CS2QL_DB_PASSWORD:?set CS2QL_DB_PASSWORD in .env}
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "work_mem=32MB", "-c", "max_connections=40"]
+    volumes:
+      - cs2ql-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cs2ql -d cs2ql"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: { context: ., target: api }
+    environment:
+      CS2QL_DB_URL: jdbc:postgresql://db:5432/cs2ql
+      CS2QL_API_DB_USER: cs2ql_api
+      CS2QL_API_DB_PASSWORD: ${CS2QL_API_DB_PASSWORD:?set CS2QL_API_DB_PASSWORD in .env}
+      CS2QL_FORWARD_HEADERS: native  # trust X-Forwarded-For from Caddy for rate limiting
+    depends_on:
+      db: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 1g
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    environment:
+      CS2QL_DOMAIN: ${CS2QL_DOMAIN:?set CS2QL_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [api]
+    restart: unless-stopped
+
+  # Not started by `up`. Run it for one command:
+  #   docker compose -f compose.prod.yaml run --rm ingest migrate
+  #   docker compose -f compose.prod.yaml run --rm ingest promote lp_<hash>
+  ingest:
+    build: { context: ., target: ingest }
+    profiles: [tools]
+    environment:
+      CS2QL_DB_URL: jdbc:postgresql://db:5432/cs2ql
+      CS2QL_DB_USER: cs2ql
+      CS2QL_DB_PASSWORD: ${CS2QL_DB_PASSWORD}
+      CS2QL_API_DB_PASSWORD: ${CS2QL_API_DB_PASSWORD}
+    volumes:
+      - ./data:/work/data
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  cs2ql-data:
+  caddy-data:
+  caddy-config:

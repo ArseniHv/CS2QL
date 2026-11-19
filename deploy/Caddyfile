@@ -1,0 +1,16 @@
+# HTTPS with automatic certificates for the domain in CS2QL_DOMAIN, in front of the API.
+{$CS2QL_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		# CodeMirror adds style elements at run time, hence 'unsafe-inline' for styles only.
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+	}
+	request_body {
+		max_size 64KB
+	}
+	reverse_proxy api:8080
+}

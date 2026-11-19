@@ -1,0 +1,11 @@
+# Keep the build context small and free of data and secrets.
+.git
+.gradle
+**/build
+**/node_modules
+web/dist
+data
+research
+.env
+.claude
+*.log

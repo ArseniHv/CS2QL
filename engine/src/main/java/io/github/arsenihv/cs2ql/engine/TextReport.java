@@ -1,4 +1,4 @@
-package io.github.arsenihv.cs2ql.cli;
+package io.github.arsenihv.cs2ql.engine;
 
 import io.github.arsenihv.cs2ql.core.Diagnostic;
 import io.github.arsenihv.cs2ql.core.check.CheckedQuery;

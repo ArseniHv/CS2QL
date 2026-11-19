@@ -39,3 +39,4 @@ CLAUDE.md
 
 # jqwik keeps failed-try seeds here between runs
 .jqwik-database
+.claude/launch.json

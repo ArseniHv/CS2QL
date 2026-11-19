@@ -7,6 +7,7 @@ testcontainers = "2.0.5"
 jackson = "3.2.4"
 antlr = "4.13.2"
 jqwik = "1.10.2"  # added 2026-11-19; released 2026-10-10
+spring-boot = "4.1.2"  # added 2026-11-19; released 2026-10-22
 
 [libraries]
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
@@ -20,4 +21,10 @@ testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgr
 jackson-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson" }
 antlr-tool = { module = "org.antlr:antlr4", version.ref = "antlr" }
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
+spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+spring-boot-starter-jdbc = { module = "org.springframework.boot:spring-boot-starter-jdbc" }
+spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 antlr-runtime = { module = "org.antlr:antlr4-runtime", version.ref = "antlr" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

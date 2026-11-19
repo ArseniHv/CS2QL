@@ -1,5 +1,8 @@
 package io.github.arsenihv.cs2ql.cli;
 
+import io.github.arsenihv.cs2ql.engine.Dataset;
+import io.github.arsenihv.cs2ql.engine.QueryRunner;
+import io.github.arsenihv.cs2ql.engine.Result;
 import io.github.arsenihv.cs2ql.core.Compiler;
 import io.github.arsenihv.cs2ql.core.sql.CompiledSql;
 import java.io.IOException;

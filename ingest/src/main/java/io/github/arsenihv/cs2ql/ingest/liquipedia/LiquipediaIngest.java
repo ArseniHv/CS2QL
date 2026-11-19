@@ -22,6 +22,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
 
 /** Builds a dataset version from Liquipedia: events, match pages, team codes, validation, aliases. */
 public final class LiquipediaIngest {
@@ -37,15 +39,28 @@ public final class LiquipediaIngest {
     private LiquipediaIngest() {
     }
 
+    /** Builds from the request cache, or the network for what isn't cached: the original Milestone 2 path. */
     public static Report build(LiquipediaClient client, Path teamCacheFile) {
         EventCatalog catalog = EventCatalog.load(client);
-        Timezones zones = Timezones.parse(PageFetcher.one(client, LiquipediaClient.COMMONS_API, Timezones.MODULE_TITLE));
+        String zonesText = PageFetcher.one(client, LiquipediaClient.COMMONS_API, Timezones.MODULE_TITLE);
+        Map<String, String> texts = new LinkedHashMap<>();
+        PageFetcher.fetch(client, catalog.matchPages(), texts::put);
+        return build(catalog, zonesText, texts, new TeamResolver(client, teamCacheFile), UnaryOperator.identity());
+    }
 
+    /**
+     * Builds from given inputs, as the monthly refresh does from a snapshot. {@code pageTexts} holds the wikitext of
+     * the catalog's match pages, in the order to parse them. {@code teamTitle} maps a team page title from a team-code
+     * expansion to its current title, applying page moves, so a moved team page stays one team.
+     */
+    public static Report build(EventCatalog catalog, String timezonesText, Map<String, String> pageTexts,
+                               TeamResolver resolver, UnaryOperator<String> teamTitle) {
+        Timezones zones = Timezones.parse(timezonesText);
         List<String> pages = catalog.matchPages();
         List<RawMatch> raw = new ArrayList<>();
-        PageFetcher.fetch(client, pages, (title, text) -> raw.addAll(MatchParser.parse(title, text)));
+        // In the map's order: the first of two matches with one id wins, so the order is part of the result.
+        pageTexts.forEach((page, text) -> raw.addAll(MatchParser.parse(page, text)));
 
-        TeamResolver resolver = new TeamResolver(client, teamCacheFile);
         for (RawMatch m : raw) {
             boolean result = m.finished() || m.maps().stream().anyMatch(s -> s.status() == Status.PLAYED);
             if (!result) {
@@ -63,7 +78,9 @@ public final class LiquipediaIngest {
         }
         resolver.resolveAll();
 
-        SeriesBuilder builder = new SeriesBuilder(zones, (code, t) -> resolver.resolve(code, t.writtenDate()));
+        BiFunction<String, LocalDate, Optional<TeamResolver.Team>> team = (code, date) -> resolver.resolve(code, date)
+                .map(t -> new TeamResolver.Team(teamTitle.apply(t.page()), t.name()));
+        SeriesBuilder builder = new SeriesBuilder(zones, (code, t) -> team.apply(code, t.writtenDate()));
         SortedMap<String, Integer> rejected = new TreeMap<>();
         Map<String, SeriesRecord> byId = new LinkedHashMap<>();
         Set<String> contentKeys = new HashSet<>();
@@ -94,7 +111,7 @@ public final class LiquipediaIngest {
             for (int side = 0; side < 2; side++) {
                 Opponent o = m.opponents().get(side);
                 String page = side == 0 ? s.teamA() : s.teamB();
-                String name = resolver.resolve(o.code(), written).map(TeamResolver.Team::name).orElse(page);
+                String name = team.apply(o.code(), written).map(TeamResolver.Team::name).orElse(page);
                 addAlias(aliases, page, o.code(), s.playedOn());
                 addAlias(aliases, page, name, s.playedOn());
                 addAlias(aliases, page, page, s.playedOn());

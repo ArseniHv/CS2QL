@@ -1,4 +1,4 @@
-package io.github.arsenihv.cs2ql.cli;
+package io.github.arsenihv.cs2ql.engine;
 
 import io.github.arsenihv.cs2ql.core.Diagnostic;
 import io.github.arsenihv.cs2ql.core.plan.Plan.Param;
@@ -170,6 +170,19 @@ public final class ResultJson {
             case Integer i -> node.put(field, i);
             default -> node.put(field, value.toString());
         }
+    }
+
+    /**
+     * Compile-time diagnostics alone, for an editor that checks as the user types: {@code errors} and
+     * {@code warnings} in the same shape as in the Result JSON.
+     */
+    public static String diagnostics(List<Diagnostic> errors, List<Diagnostic> warnings) {
+        ObjectNode root = JSON.createObjectNode();
+        root.put("cs2ql", VERSION);
+        ArrayNode out = root.putArray("errors");
+        errors.forEach(e -> diagnostic(out.addObject(), e, true));
+        warnings(root, warnings);
+        return JSON.writeValueAsString(root);
     }
 
     private static void warnings(ObjectNode root, List<Diagnostic> warnings) {

@@ -1,13 +1,13 @@
-// Runs a query against a dataset version in PostgreSQL and prints the result as text or Result JSON
-// (docs/result-json.md). The compiler lives in core; this module only connects, executes and formats.
+// The `cs2ql` command: runs a query against a dataset version and prints the result as text or Result JSON
+// (docs/result-json.md). The runner and statistics live in engine; this module only parses arguments and prints.
 plugins {
     application
 }
 
 dependencies {
-    implementation(project(":core"))
-    implementation(project(":stats"))
-    implementation(libs.jackson.databind)
+    implementation(project(":engine"))
+
+    testImplementation(libs.jackson.databind)
     runtimeOnly(libs.postgresql)
 
     testImplementation(platform(libs.junit.bom))
@@ -17,6 +17,7 @@ dependencies {
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(project(":ingest"))  // loads synthetic and prototype datasets for the differential tests
+    testImplementation(testFixtures(project(":ingest")))  // SyntheticData
     testRuntimeOnly(libs.postgresql)
 }
 

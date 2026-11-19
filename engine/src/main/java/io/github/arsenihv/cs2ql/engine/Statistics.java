@@ -1,4 +1,4 @@
-package io.github.arsenihv.cs2ql.cli;
+package io.github.arsenihv.cs2ql.engine;
 
 import io.github.arsenihv.cs2ql.core.Format;
 import io.github.arsenihv.cs2ql.core.ast.Query.Grain;

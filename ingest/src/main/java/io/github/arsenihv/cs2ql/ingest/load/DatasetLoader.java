@@ -60,6 +60,9 @@ public final class DatasetLoader {
             try (Statement s = c.createStatement()) {
                 s.execute("REFRESH MATERIALIZED VIEW team_series");  // V2: computed once per version
             }
+            // The API's role (if this database has one) can read the new version at once.
+            io.github.arsenihv.cs2ql.db.ApiAccess.grantSchema(c, io.github.arsenihv.cs2ql.db.ApiAccess.DEFAULT_ROLE,
+                    schema);
             c.commit();
         }
         return new Result(schema, hash, false);

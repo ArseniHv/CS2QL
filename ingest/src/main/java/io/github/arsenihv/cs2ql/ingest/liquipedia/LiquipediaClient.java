@@ -43,10 +43,20 @@ public final class LiquipediaClient {
     private final boolean offline;
     private final String userAgent;
     private final JsonMapper json = JsonMapper.builder().build();
+    private final boolean throttled;
     private long lastRequestMillis;
     private int networkRequests;
 
     public LiquipediaClient(Path cacheDir, Transport transport, boolean offline, String contact) {
+        this(cacheDir, transport, offline, contact, true);
+    }
+
+    /** {@code throttled = false} is for tests with a fake transport only; Liquipedia itself is always throttled. */
+    public LiquipediaClient(Path cacheDir, Transport transport, boolean offline, String contact, boolean throttled) {
+        if (!throttled && transport instanceof HttpTransport) {
+            throw new IllegalArgumentException("The real transport is always throttled");
+        }
+        this.throttled = throttled;
         this.cacheDir = cacheDir;
         this.transport = transport;
         this.offline = offline;
@@ -88,12 +98,47 @@ public final class LiquipediaClient {
         }
     }
 
+    /**
+     * One request that never reads or writes the response cache, for what must be current: the refresh's listings
+     * and move log, and revision batches (which the refresh stores by revision id itself). Throttled like every
+     * request; fails in offline mode.
+     */
+    public JsonNode live(String api, Map<String, String> params) {
+        if (offline) {
+            throw new IllegalStateException("Offline: a live request needs the network");
+        }
+        Map<String, String> all = new LinkedHashMap<>();
+        all.put("format", "json");
+        all.put("formatversion", "2");
+        all.putAll(params);
+        String query = ParamEncoding.query(all);
+        try {
+            throttle(PARSER_ACTIONS.contains(all.get("action")) ? PARSER_GAP_MILLIS : GAP_MILLIS);
+            byte[] body = transport.send(api, query, false, userAgent);
+            lastRequestMillis = System.currentTimeMillis();
+            networkRequests++;
+            return json.readTree(new String(body, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for Liquipedia", e);
+        }
+    }
+
+    public boolean offline() {
+        return offline;
+    }
+
     /** Requests that actually went to the network (not served from the cache). */
     public int networkRequests() {
         return networkRequests;
     }
 
     private void throttle(long gapMillis) throws InterruptedException {
+        if (!throttled) {
+            return;
+        }
         long wait = lastRequestMillis + gapMillis - System.currentTimeMillis();
         if (wait > 0) {
             Thread.sleep(wait);

@@ -138,7 +138,8 @@ public final class SqlGenerator {
             List<KeyColumns> keys = plan.keys().stream().map(k -> new KeyColumns(k.label(), k.type(),
                     k.expr() != null ? List.of(k.alias()) : k.columns().stream().map(Column::name).toList())).toList();
             return new CompiledSql(sql, plan.params(), new CompiledSql.Output(keys,
-                    plan.measureKind() == MeasureKind.RATE, plan.measureKind() == MeasureKind.AVG, List.of()), null);
+                    plan.measureKind() == MeasureKind.RATE, plan.measureKind() == MeasureKind.AVG, List.of(),
+                    plan.role() == null ? null : plan.role().name()), null);
         }
 
         String included = excluding ? " FILTER (WHERE excluded IS NULL)" : "";

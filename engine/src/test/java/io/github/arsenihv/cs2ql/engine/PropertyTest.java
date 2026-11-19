@@ -1,4 +1,4 @@
-package io.github.arsenihv.cs2ql.cli;
+package io.github.arsenihv.cs2ql.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,6 +9,9 @@ import io.github.arsenihv.cs2ql.core.check.Patterns;
 import io.github.arsenihv.cs2ql.ingest.load.DatasetLoader;
 import io.github.arsenihv.cs2ql.ingest.model.SeriesRecord;
 import io.github.arsenihv.cs2ql.ingest.model.SeriesRecord.MapRecord;
+import java.time.ZoneOffset;
+import java.time.Instant;
+import java.time.Clock;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.time.LocalDate;
@@ -42,6 +45,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * patterns with java.util.regex instead of PostgreSQL's, three-valued {@code where} with Kleene logic.
  */
 class PropertyTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-17T12:00:00Z"), ZoneOffset.UTC);
 
     static final List<String> TEAMS = List.of("Alpha", "Bravo", "Charlie", "Delta");
     static final List<String> MAPS = List.of("Ancient", "Anubis", "Dust2", "Inferno", "Mirage", "Nuke", "Train");
@@ -516,7 +521,7 @@ class PropertyTest {
                 if (q.pattern() != null) {
                     assertNull(Patterns.validate(q.pattern()), q.pattern());
                 }
-                Result result = new QueryRunner(DifferentialTest.CLOCK).run(c, dataset, q.text());
+                Result result = new QueryRunner(CLOCK).run(c, dataset, q.text());
                 assertTrue(result.ok(), () -> q + " -> " + result.errors());
                 check(q, evaluate(world, q), result);
             }

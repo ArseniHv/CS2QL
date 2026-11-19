@@ -1,5 +1,6 @@
 package io.github.arsenihv.cs2ql.ingest;
 
+import io.github.arsenihv.cs2ql.db.ApiAccess;
 import io.github.arsenihv.cs2ql.ingest.crosscheck.KaggleCrossCheck;
 import io.github.arsenihv.cs2ql.ingest.crosscheck.KaggleSeries;
 import io.github.arsenihv.cs2ql.ingest.liquipedia.HttpTransport;
@@ -26,10 +27,14 @@ import java.util.TreeMap;
  * gradlew.bat :ingest:run --args="liquipedia [--offline] [--dry-run] [--examples] [--tune-elo]"
  * gradlew.bat :ingest:run --args="prototype [--csv data/map_picks_last6m_top50.csv] [--dry-run]"
  * gradlew.bat :ingest:run --args="crosscheck-kaggle [--csv data/cs2_all_tiers_games.csv]"
+ * ./gradlew :ingest:run --args="refresh [--list-only] [--accept-changes] [--snapshot FILE] [--dry-run]"
+ * ./gradlew :ingest:run --args="promote lp_1a2b3c4d5e6f"
+ * ./gradlew :ingest:run --args="migrate"
  * </pre>
  *
  * <p>Database settings come from CS2QL_DB_URL, CS2QL_DB_USER and CS2QL_DB_PASSWORD, defaulting to the local
- * Docker Compose database. CS2QL_CONTACT overrides the contact in the User-Agent.
+ * Docker Compose database. CS2QL_CONTACT overrides the contact in the User-Agent. CS2QL_API_DB_PASSWORD, if set,
+ * lets {@code migrate} create the API's database role.
  */
 public final class IngestMain {
 
@@ -37,7 +42,10 @@ public final class IngestMain {
             usage: ingest liquipedia [--offline] [--dry-run] [--examples] [--tune-elo]
                    ingest prototype [--csv PATH] [--dry-run]
                    ingest crosscheck-kaggle [--csv PATH]
-                   ingest migrate        (apply new Flyway migrations to every loaded dataset version)""";
+                   ingest refresh [--list-only] [--accept-changes] [--snapshot FILE] [--dry-run]
+                          (monthly refresh: live listing, changed revisions, offline build, change report, load)
+                   ingest promote VERSION (make a loaded version the default for new queries)
+                   ingest migrate        (migrations for every dataset version and the app schema, API role grants)""";
 
     private IngestMain() {
     }
@@ -90,6 +98,22 @@ public final class IngestMain {
                         env("CS2QL_DB_PASSWORD", "cs2ql"));
                 return;
             }
+            case "refresh" -> {
+                System.exit(RefreshCommand.run(a, dbUrl(), dbUser(), dbPassword(), System.out));
+                return;
+            }
+            case "promote" -> {
+                if (a.size() != 2) {
+                    System.err.println(USAGE);
+                    System.exit(2);
+                }
+                try (java.sql.Connection c = java.sql.DriverManager.getConnection(dbUrl(), dbUser(), dbPassword())) {
+                    io.github.arsenihv.cs2ql.db.DatasetVersions.promote(c, a.get(1));
+                }
+                System.out.println("promoted " + a.get(1) + ": the default for new queries. Roll back by promoting the"
+                        + " previous version again.");
+                return;
+            }
             default -> {
                 System.err.println(USAGE);
                 System.exit(2);
@@ -109,7 +133,7 @@ public final class IngestMain {
                 + " (sha256 " + result.hash() + ")");
     }
 
-    private static void print(Dataset d) {
+    static void print(Dataset d) {
         Map<String, Integer> formats = new TreeMap<>();
         for (SeriesRecord s : d.series()) {
             formats.merge(s.format(), 1, Integer::sum);
@@ -139,9 +163,31 @@ public final class IngestMain {
             System.out.println(schema + ": " + io.github.arsenihv.cs2ql.db.Migrations.migrate(url, user, password, schema)
                     + " migrations applied");
         }
+        System.out.println(ApiAccess.APP_SCHEMA + ": " + ApiAccess.migrateApp(url, user, password)
+                + " migrations applied");
+        try (java.sql.Connection c = java.sql.DriverManager.getConnection(url, user, password)) {
+            if (ApiAccess.ensureRole(c, ApiAccess.DEFAULT_ROLE, System.getenv("CS2QL_API_DB_PASSWORD"))) {
+                System.out.println(ApiAccess.DEFAULT_ROLE + ": can read " + ApiAccess.grant(c, ApiAccess.DEFAULT_ROLE).size()
+                        + " dataset versions and the permalinks");
+            } else {
+                System.out.println(ApiAccess.DEFAULT_ROLE + ": no such role; set CS2QL_API_DB_PASSWORD to create it");
+            }
+        }
     }
 
-    private static String env(String name, String fallback) {
+    static String dbUrl() {
+        return env("CS2QL_DB_URL", "jdbc:postgresql://localhost:5432/cs2ql");
+    }
+
+    static String dbUser() {
+        return env("CS2QL_DB_USER", "cs2ql");
+    }
+
+    static String dbPassword() {
+        return env("CS2QL_DB_PASSWORD", "cs2ql");
+    }
+
+    static String env(String name, String fallback) {
         String v = System.getenv(name);
         return v == null || v.isBlank() ? fallback : v;
     }
