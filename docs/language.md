@@ -237,7 +237,7 @@ A guard counts only as a top-level `and` term of `where`, not inside `or` or `no
 
 - `prev(t)` and `days_since(prev(t))` when t has no earlier series in the dataset.
 - `series(t, n)` when t has fewer than n earlier series.
-- `stronger`, `weaker` and `control strength` when a rating is missing or tied.
+- `stronger` and `weaker` when a rating is missing or tied, and `control strength` when a rating is missing (a tie just gives p = 1/2).
 - A field whose capability exists, but which is missing for some rows, such as an unknown picker.
 
 Each reason is reported with its row count in `excluded` (W105). An excluded row is never counted as false.
@@ -262,7 +262,11 @@ Checks against `docs/examples.md`:
 | Team t wins a BO3 (Q05, Q13) | p²(3 − 2p) under strength |
 | Map 2 winner wins the decider of a 2-1 (Q12) | p under strength |
 
-If the measure doesn't depend on the current series' map results, such as `measure prev(t).won`, there's no baseline, and the result says so. `count` and `avg` have no baseline in v1.
+Besides the fixed conditions, two things are held at the row's real values: group keys that depend on map results (`group by score` gives 1 for 2-0 and 1/2 for 2-1 in Q02), and a `pov` role taken from results (in Q12, t is this series' map 2 winner, so the strength baseline is that team's chance of winning a map). Round scores are treated as fixed, since the model has no rounds.
+
+The p-value is two-sided, against the strength rate with `control strength`, otherwise against the coin flip. For independent rows it's exact (Poisson-binomial over the rows' model probabilities); otherwise it's a cluster-robust score test over series.
+
+If the measure doesn't depend on the current series' map results, such as `measure prev(t).won`, there's no baseline, and the result says so. The same goes for the few shapes the model can't evaluate, such as a history function of a role taken from results. `count` and `avg` have no baseline in v1.
 
 ## Capabilities
 
@@ -294,7 +298,7 @@ A dataset version declares what it has. A query that uses a field needing a miss
   - Patterns stay as written.
 - **Query hash:** SHA-256 of the canonical form in UTF-8. Two queries that differ only in layout, case or team alias have the same hash.
 - **Result identity:** the query hash plus the dataset version. A permalink stores both.
-- **Bootstrap:** a fixed number of resamples, decided in Milestone 5 and recorded in the result. The seed is the first 64 bits of SHA-256(`query hash + ":" + dataset version`).
+- **Bootstrap:** 2,000 percentile resamples over series, recorded in the result. The seed is the first 64 bits of SHA-256(`query hash + ":" + dataset version`), where the query hash is written as in the result (`sha256:...`). Group i, counted from 1, appends `":" + i`.
 - **Numbers in results:** rates, intervals and baselines are rounded half-even to 4 decimal places.
 
 ## Errors and warnings
@@ -335,6 +339,7 @@ Every error and warning has a code, a line and column, and where possible a hint
 | W108 | Several groups, so p-values are adjusted with Benjamini-Hochberg |
 | W109 | A team in `measure` isn't required to play |
 | W110 | History starts at the start of the dataset. Without match times, same-day order is a fixed tie-break |
+| W111 | The strength rate for a series result treats maps as independent, which overstates favourites by about 2 points (added in Milestone 5) |
 
 `docs/examples.md` lists queries that must trigger these.
 

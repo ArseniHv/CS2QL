@@ -1,6 +1,7 @@
 package io.github.arsenihv.cs2ql.cli;
 
 import io.github.arsenihv.cs2ql.core.Diagnostic;
+import io.github.arsenihv.cs2ql.core.check.CheckedQuery;
 import io.github.arsenihv.cs2ql.core.plan.Plan.Param;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -31,7 +32,26 @@ public final class TextReport {
         }
         sb.append('\n');
         sb.append("result    ").append(counts(r.totals())).append('\n');
-        sb.append("          (confidence interval and baseline come in Milestone 5)\n");
+        Result.Stats st = r.stats();
+        if (st.ci() != null) {
+            sb.append("95% CI    ").append(ci(st.ci(), r)).append(" (").append(st.ci().method().replace('_', ' '))
+                    .append(st.ci().resamples() == null ? "" : ", " + st.ci().resamples() + " resamples, seed "
+                            + st.ci().seed()).append(")\n");
+        }
+        if (st.baseline() != null) {
+            Result.Baseline b = st.baseline();
+            if (b.coinFlip() != null) {
+                sb.append("baseline  coin flip ").append(percent(b.coinFlip()));
+                if (b.strength() != null) {
+                    sb.append(", strength ").append(percent(b.strength()));
+                }
+                sb.append(", p = ").append(b.pValue().toPlainString()).append('\n');
+            }
+            sb.append("verdict   ").append(b.verdict()).append('\n');
+        }
+        if (!st.strata().isEmpty()) {
+            sb.append("\nby Elo gap of the measured team\n").append(strata(st.strata()));
+        }
         if (!r.groups().isEmpty()) {
             sb.append('\n').append(groups(r)).append('\n');
         }
@@ -62,6 +82,23 @@ public final class TextReport {
         return "n = " + c.n();
     }
 
+    private static String ci(Result.Ci ci, Result r) {
+        boolean mean = r.query().measureKind() == CheckedQuery.MeasureKind.AVG;
+        return mean ? ci.low().toPlainString() + " to " + ci.high().toPlainString()
+                : percent(ci.low()) + " to " + percent(ci.high());
+    }
+
+    private static String strata(List<Result.Stratum> strata) {
+        StringBuilder sb = new StringBuilder();
+        for (Result.Stratum st : strata) {
+            String range = st.from() == null ? "below " + st.to() : st.to() == null ? st.from() + " and above"
+                    : st.from() + " to " + st.to();
+            sb.append(String.format(java.util.Locale.ROOT, "  %-16s %6d of %6d = %-8s expected %s%n", range, st.k(),
+                    st.n(), percent(st.rate()), percent(st.expected())));
+        }
+        return sb.toString();
+    }
+
     private static String percent(BigDecimal rate) {
         return rate.movePointRight(2).setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString() + "%";
     }
@@ -73,6 +110,9 @@ public final class TextReport {
                 : r.query().keys().stream().map(k -> k.label()).toList();
         List<String> header = new ArrayList<>(labels);
         header.add("result");
+        header.add("95% CI");
+        header.add("baseline");
+        header.add("p");
         rows.add(header.toArray(String[]::new));
         for (Result.Group g : r.groups()) {
             List<String> cells = new ArrayList<>();
@@ -87,6 +127,12 @@ public final class TextReport {
                 }
             }
             cells.add(counts(g.counts()));
+            Result.Stats st = g.stats();
+            cells.add(st.ci() == null ? "" : ci(st.ci(), r));
+            Result.Baseline b = st.baseline();
+            BigDecimal base = b == null ? null : b.strength() != null ? b.strength() : b.coinFlip();
+            cells.add(base == null ? "" : percent(base));
+            cells.add(b == null || b.pValue() == null ? "" : b.pValue().toPlainString());
             rows.add(cells.toArray(String[]::new));
         }
         int[] widths = new int[header.size()];

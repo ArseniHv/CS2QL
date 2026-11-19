@@ -26,9 +26,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Milestones 3 and 4 on the real prototype data: original example (a), Q01, gives 198/394, Q02 gives 708/904 and
- * original example (b), Q03, gives 74/466 from the CLI, and every runnable example agrees with its hand-written
- * SQL. Queries needing data the prototype lacks fail with E501.
+ * Milestones 3 to 5 on the real prototype data: original example (a), Q01, gives 198/394, Q02 gives 708/904 and
+ * original example (b), Q03, gives 74/466 from the CLI, with the reference intervals and baselines, and every
+ * runnable example agrees with its hand-written SQL. Queries needing data the prototype lacks fail with E501.
  *
  * <p>The prototype CSV can't be committed (bo3.gg data, research only), so this is skipped where it's missing,
  * such as in CI.
@@ -80,6 +80,39 @@ class PrototypeReferenceTest {
         assertEquals(904, q02.get("n").asInt());
     }
 
+    /** Milestone 5: the intervals and coin-flip baselines in docs/reference-results.md and docs/result-json.md. */
+    @Test
+    void referenceIntervalsAndBaselines() throws Exception {
+        Map<String, String[]> examples = HandWrittenSql.examples();
+        JsonNode q01 = cli(0, examples.get("Q01")[0]).get("result");
+        assertEquals("wilson", q01.get("ci").get("method").asString());
+        assertEquals("0.4534", q01.get("ci").get("low").asString());
+        assertEquals("0.5516", q01.get("ci").get("high").asString());
+        assertEquals("0.5", q01.get("baseline").get("coin_flip").asString());
+        assertEquals("0.9598", q01.get("baseline").get("p_value").asString());
+        assertEquals("consistent with the coin-flip baseline of 50.0%", q01.get("baseline").get("verdict").asString());
+        JsonNode q02 = cli(0, examples.get("Q02")[0]).get("result");
+        assertEquals(0.755, Math.round(q02.get("ci").get("low").asDouble() * 1000) / 1000.0);
+        assertEquals(0.809, Math.round(q02.get("ci").get("high").asDouble() * 1000) / 1000.0);
+        assertEquals("0.75", q02.get("baseline").get("coin_flip").asString());
+        JsonNode q16 = cli(0, examples.get("Q16")[0]).get("result");
+        assertEquals("0.6875", q16.get("baseline").get("coin_flip").asString());  // 11/16
+        // Q08: conversion after winning map 1 on own vs opponent's pick, both against 75%.
+        JsonNode q08 = cli(0, examples.get("Q08")[0]).get("groups");
+        for (JsonNode g : q08) {
+            assertEquals("0.75", g.get("baseline").get("coin_flip").asString(), g.toString());
+        }
+    }
+
+    /** The prototype's ratings are ranks, so `control strength` is E501 there; these examples run without it. */
+    private static String withoutControl(String id, String query) {
+        if (!List.of("Q05", "Q12", "Q13", "Q14").contains(id)) {
+            return query;
+        }
+        assertTrue(query.contains("control strength"), id);
+        return query.replace("control strength", "").strip();
+    }
+
     @Test
     void originalExampleBReproducesTheReferenceNumber() throws Exception {
         JsonNode q03 = cli(0, HandWrittenSql.examples().get("Q03")[0]).get("result");
@@ -98,7 +131,7 @@ class PrototypeReferenceTest {
                     postgres.getPassword())) {
                 List<Map<String, String>> expected = HandWrittenSql.run(c, schema, ex[1], ex[2]);
                 Result actual = new QueryRunner(DifferentialTest.CLOCK).run(c, Dataset.load(c, schema),
-                        DifferentialTest.withoutControl(id, ex[0]));
+                        withoutControl(id, ex[0]));
                 assertTrue(actual.ok(), () -> actual.errors().toString());
                 long expectedN = expected.stream().mapToLong(r -> Long.parseLong(r.get("n"))).sum();
                 assertEquals(expectedN, actual.totals().n(), id);
@@ -107,6 +140,7 @@ class PrototypeReferenceTest {
                     assertEquals(expectedK, actual.totals().k(), id);
                 }
                 assertEquals(expected.size(), Math.max(1, actual.groups().size()), id + " groups");
+                DifferentialTest.assertModelAgreesWithSql(id, actual);
             }
         }));
     }

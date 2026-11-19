@@ -1,6 +1,6 @@
 # Result JSON, v1
 
-The CLI and the API return the same JSON. This page is the contract. Milestone 5 fills in the statistics, but the shape is fixed now, so the CLI, API and web app can be built against it. Until then, `ci` and `baseline` are `null` in every result and group.
+The CLI and the API return the same JSON. This page is the contract. Milestone 5 filled in the statistics: `ci`, `baseline` and `strength_strata`.
 
 ## Rules
 
@@ -37,8 +37,9 @@ The CLI and the API return the same JSON. This page is the contract. Milestone 5
       "coin_flip": 0.5,
       "strength": null,
       "p_value": 0.9598,
-      "verdict": "consistent with the coin-flip baseline"
-    }
+      "verdict": "consistent with the coin-flip baseline of 50.0%"
+    },
+    "strength_strata": null
   },
   "groups": [],
   "excluded": [],
@@ -48,14 +49,26 @@ The CLI and the API return the same JSON. This page is the contract. Milestone 5
   "evidence": {
     "sql": "SELECT count(*) FILTER (WHERE s.winner_id = m1.winner_id) AS k, ...",
     "params": [2, 1, "2025-03-01"],
-    "rows": { "count": 394, "url": "/r/<hash>/<dataset version>/rows" }
+    "rows": { "count": 394, "url": "/r/<hash>/<dataset version>/rows", "sql": "WITH base AS (...) SELECT * FROM filtered ORDER BY series_id" }
   },
   "permalink": "/r/<hash>/<dataset version>",
   "computed_at": "2026-11-17T12:00:00Z"
 }
 ```
 
-The JSON above shows its shape, not real output: the W110 warning only appears for queries that use history functions. The numbers in `result` are the reference result for example Q01: Wilson interval with z = 1.96, and an exact two-sided binomial test against 50%.
+The JSON above shows its shape, not real output: the W110 warning only appears for queries that use history functions. The numbers in `result` are the reference result for example Q01, and the CLI reproduces them on the prototype (`PrototypeReferenceTest`): Wilson interval with z = 1.96, and an exact two-sided binomial test against 50%.
+
+A bootstrap interval looks like this:
+
+```json
+"ci": { "level": 0.95, "low": 0.5392, "high": 0.5527, "method": "cluster_bootstrap", "resamples": 2000, "seed": "51ab088f1ca0afa4" }
+```
+
+With `control strength`, `strength_strata` splits the rows by the measured team's Elo gap over its opponent:
+
+```json
+"strength_strata": [ { "elo_gap": { "from": 0, "to": 50 }, "n": 12281, "k": 6666, "rate": 0.5428, "expected": 0.552 } ]
+```
 
 ## Fields
 
@@ -74,16 +87,18 @@ The JSON above shows its shape, not real output: the W110 warning only appears f
 | `result.k` | int or null | Rows where the condition holds. Rates only |
 | `result.rate` | number or null | k / n |
 | `result.mean` | number or null | `avg` only |
-| `result.ci` | object or null | `level`, `low`, `high`, and `method`: `"wilson"` or `"cluster_bootstrap"`. Bootstrap results also give `resamples` and `seed` |
-| `result.baseline.coin_flip` | number or null | Model rate with every map a coin flip. `null` when the measure doesn't depend on this series' map results |
+| `result.ci` | object or null | `level`, `low`, `high`, and `method`: `"wilson"` (a rate over independent rows) or `"cluster_bootstrap"` (rows that aren't independent, and every `avg`). Bootstrap results also give `resamples` and `seed`, the seed as 16 hex digits. `null` for `count` and when n = 0 |
+| `result.baseline` | object or null | Present for rates. `null` for `count` and `avg`, which have no baseline in v1 |
+| `result.baseline.coin_flip` | number or null | Model rate with every map a coin flip. `null` when the measure doesn't depend on this series' map results, or the model can't evaluate the query; the verdict says which |
 | `result.baseline.strength` | number or null | Model rate from Elo, with `control strength` only |
 | `result.baseline.p_value` | number or null | Two-sided test against the strength baseline if present, otherwise the coin-flip baseline. In grouped results, Benjamini-Hochberg-adjusted |
-| `result.baseline.verdict` | string | Plain-language reading. It uses "consistent with" or "no sign of", never causal words |
-| `groups` | array | One entry per group, each with a `key` object (`{"lan": true}`) and its own `n`, `k`, `rate`, `mean`, `ci` and `baseline`. The excluded group has `"key": null` |
+| `result.baseline.verdict` | string | Plain-language reading. "consistent with ..." at p ≥ 0.05, otherwise "higher (or lower) than ...; chance alone rarely gives a gap this large", or "no baseline: ..." with the reason. Never causal words |
+| `result.strength_strata` | array or null | With `control strength`: rows by the measured team's Elo gap, `elo_gap.from` (inclusive) to `elo_gap.to` (exclusive, `null` is open), with `n`, `k`, `rate` and the strength-expected rate `expected`. Rows where the measured team isn't in the series are left out |
+| `groups` | array | One entry per group, each with a `key` object (`{"lan": true}`) and its own `n`, `k`, `rate`, `mean`, `ci`, `baseline` and `strength_strata`. The excluded group has `"key": null`, and its p-value isn't adjusted or counted in the adjustment |
 | `excluded` | array | `{"reason": "no previous series", "rows": 159}`, one entry per reason. Never left out when rows were dropped |
 | `warnings` | array | `code`, `message`, `hint`, `line` and `column`. `hint` is `null` when there's nothing to suggest. `line` and `column` are `null` when no part of the query is at fault |
 | `evidence.sql`, `evidence.params` | string, array | The generated SQL as shown to users, and its parameters in order |
-| `evidence.rows` | object | How many matches are behind the number, and where to list them |
+| `evidence.rows` | object | How many matches are behind the number, where to list them, and `sql`: the per-row query the statistics were computed from (`null` for `count`) |
 | `permalink` | string | Stable link built from the hash and dataset version |
 | `computed_at` | string | UTC time. The only field that isn't deterministic |
 

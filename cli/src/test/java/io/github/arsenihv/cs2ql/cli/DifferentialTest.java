@@ -1,12 +1,15 @@
 package io.github.arsenihv.cs2ql.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.arsenihv.cs2ql.ingest.load.DatasetLoader;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -39,8 +42,8 @@ class DifferentialTest {
             "Q11", "Q12", "Q13", "Q14", "Q15", "Q16", "Q17", "Q18", "Q19", "Q20");
 
     /**
-     * Examples with {@code control strength}, which arrives in Milestone 5. They run without it here: every team in
-     * the synthetic data has a rating, so the hand-written SQL's k and n don't depend on the ratings.
+     * Examples with {@code control strength}: their hand-written SQL also gives {@code expected}, which the strength
+     * baseline must equal. Every team in the synthetic data has a rating.
      */
     static final List<String> CONTROL_STRENGTH = List.of("Q05", "Q12", "Q13", "Q14");
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-17T12:00:00Z"), ZoneOffset.UTC);
@@ -72,12 +75,16 @@ class DifferentialTest {
         Map<String, String[]> examples = HandWrittenSql.examples();
         return EXAMPLES.stream().map(id -> DynamicTest.dynamicTest(id, () -> {
             String[] ex = examples.get(id);
-            String query = withoutControl(id, ex[0]);
+            String query = ex[0];
             try (Connection c = connect()) {
                 List<Map<String, String>> expected = HandWrittenSql.run(c, schema, ex[1], ex[2]);
                 Result actual = new QueryRunner(CLOCK).run(c, Dataset.load(c, schema), query);
                 assertTrue(actual.ok(), () -> id + " -> " + actual.errors());
                 assertEquals(byKey(expected), byKey(actual), id);
+                assertModelAgreesWithSql(id, actual);
+                if (CONTROL_STRENGTH.contains(id)) {
+                    assertEquals(expectedByKey(expected), strengthByKey(actual), id + " strength baseline");
+                }
                 assertTrue(actual.totals().n() > 0, id + " should have rows on the synthetic data");
                 Map<String, Long> handExcluded = new TreeMap<>();
                 for (Map<String, String> r : expected) {
@@ -111,12 +118,42 @@ class DifferentialTest {
         }));
     }
 
-    static String withoutControl(String id, String query) {
-        if (!CONTROL_STRENGTH.contains(id)) {
-            return query;
+    /** The baseline model re-evaluates every row's measure on its real results; it must agree with the SQL. */
+    static void assertModelAgreesWithSql(String id, Result r) {
+        List<Result.Stats> all = new ArrayList<>(List.of(r.stats()));
+        r.groups().forEach(g -> all.add(g.stats()));
+        for (Result.Stats st : all) {
+            if (st.baseline() != null) {
+                assertFalse(st.baseline().verdict().contains("disagree"), id + ": " + st.baseline().verdict());
+            }
         }
-        assertTrue(query.contains("control strength"), id);
-        return query.replace("control strength", "").strip();
+    }
+
+    private static Map<String, String> expectedByKey(List<Map<String, String>> rows) {
+        Map<String, String> out = new TreeMap<>();
+        for (Map<String, String> r : rows) {
+            String key = "";
+            for (Map.Entry<String, String> e : r.entrySet()) {
+                if (!List.of("k", "n", "mean", "expected").contains(e.getKey()) && !e.getKey().startsWith("excluded")) {
+                    key = e.getValue() == null ? "(missing)" : e.getValue().equals("t") ? "true"
+                            : e.getValue().equals("f") ? "false" : e.getValue();
+                }
+            }
+            out.put(key, new BigDecimal(r.get("expected")).setScale(4, RoundingMode.HALF_EVEN).toPlainString());
+        }
+        return out;
+    }
+
+    private static Map<String, String> strengthByKey(Result r) {
+        Map<String, String> out = new TreeMap<>();
+        if (r.groups().isEmpty()) {
+            out.put("", r.stats().baseline().strength().setScale(4, RoundingMode.HALF_EVEN).toPlainString());
+        }
+        for (Result.Group g : r.groups()) {
+            String key = g.key() == null ? "(missing)" : String.valueOf(g.key().values().iterator().next());
+            out.put(key, g.stats().baseline().strength().setScale(4, RoundingMode.HALF_EVEN).toPlainString());
+        }
+        return out;
     }
 
     /** Group key to "k n mean", from the hand-written SQL's rows. Booleans read "t" and "f" through JDBC. */
@@ -170,8 +207,16 @@ class DifferentialTest {
         assertEquals(a.get("query").get("hash"), b.get("query").get("hash"));
         assertEquals(a.get("result"), b.get("result"));
         assertEquals(a.get("evidence"), b.get("evidence"));
-        assertEquals(List.of("n", "k", "rate", "mean", "ci", "baseline"), new ArrayList<>(a.get("result").propertyNames()));
+        assertEquals(List.of("n", "k", "rate", "mean", "ci", "baseline", "strength_strata"),
+                new ArrayList<>(a.get("result").propertyNames()));
         assertTrue(a.get("result").get("mean").isNull());
+        assertEquals("wilson", a.get("result").get("ci").get("method").asString());
+        assertEquals(0.5, a.get("result").get("baseline").get("coin_flip").asDouble());
+        assertTrue(a.get("result").get("baseline").get("strength").isNull());
+        assertTrue(a.get("result").get("baseline").get("verdict").asString().contains("coin-flip baseline"));
+        assertTrue(a.get("evidence").get("rows").get("sql").asString().contains("model_seq"));
+        // Byte for byte, twice.
+        assertEquals(first, cli(0, "--json", "-d", schema, "-e", query));
         assertEquals("2026-11-17T12:00:00Z", a.get("computed_at").asString());
         assertTrue(a.get("permalink").asString().startsWith("/r/" + a.get("query").get("hash").asString().substring(7)));
         assertEquals("[2,1,\"2025-03-01\"]", a.get("evidence").get("params").toString());
@@ -207,6 +252,59 @@ class DifferentialTest {
             long all = r.groups().stream().mapToLong(g -> g.counts().n()).sum();
             assertEquals(r.totals().n(), all);
             assertTrue(missing > 0, "events without tier or LAN flag, and series without events, form the missing group");
+        }
+    }
+
+    @Test
+    void bootstrapResultsAreDeterministicAndRecordTheirSeed() {
+        String query = "series bo3 pov t = any where map[1].winner = t measure winner = t control strength";
+        String first = cli(0, "--json", "-d", schema, "-e", query);
+        assertEquals(first, cli(0, "--json", "-d", schema, "-e", query));
+        JsonNode result = JsonMapper.builder().build().readTree(first).get("result");
+        JsonNode ci = result.get("ci");
+        assertEquals("cluster_bootstrap", ci.get("method").asString());
+        assertEquals(2000, ci.get("resamples").asInt());
+        assertEquals(16, ci.get("seed").asString().length());
+        assertTrue(ci.get("low").asDouble() < result.get("rate").asDouble());
+        assertTrue(result.get("rate").asDouble() < ci.get("high").asDouble());
+        assertTrue(result.get("baseline").get("strength").isNumber());
+        assertTrue(result.get("strength_strata").isArray() && !result.get("strength_strata").isEmpty());
+        long strata = 0;
+        for (JsonNode st : result.get("strength_strata")) {
+            strata += st.get("n").asLong();
+        }
+        assertEquals(result.get("n").asLong(), strata);
+        String warnings = JsonMapper.builder().build().readTree(first).get("warnings").toString();
+        assertTrue(warnings.contains("W104") && warnings.contains("W111"), warnings);
+    }
+
+    @Test
+    void groupsGetTheirOwnIntervalsAndAdjustedPValues() throws Exception {
+        try (Connection c = connect()) {
+            Result r = new QueryRunner(CLOCK).run(c, Dataset.load(c, schema),
+                    "series bo3 measure winner = map[1].winner group by score");
+            assertTrue(r.ok(), () -> r.errors().toString());
+            assertEquals(2, r.groups().size());
+            for (Result.Group g : r.groups()) {
+                String score = (String) g.key().get("score");
+                assertEquals(score.equals("2-0") ? "1" : "0.5", g.stats().baseline().coinFlip().toPlainString(), score);
+                assertTrue(g.stats().baseline().verdict().contains("coin-flip"), g.stats().baseline().verdict());
+            }
+            assertTrue(r.warnings().stream().anyMatch(w -> w.code().equals("W108")));
+        }
+    }
+
+    @Test
+    void measuresThatDontDependOnTheSeriesHaveNoBaseline() throws Exception {
+        try (Connection c = connect()) {
+            Result r = new QueryRunner(CLOCK).run(c, Dataset.load(c, schema), "series pov t = any measure prev(t).won");
+            assertTrue(r.ok(), () -> r.errors().toString());
+            assertNull(r.stats().baseline().coinFlip());
+            assertNull(r.stats().baseline().pValue());
+            assertTrue(r.stats().baseline().verdict().startsWith("no baseline"), r.stats().baseline().verdict());
+            Result avg = new QueryRunner(CLOCK).run(c, Dataset.load(c, schema), "series measure avg maps_played");
+            assertEquals("cluster_bootstrap", avg.stats().ci().method());
+            assertNull(avg.stats().baseline());
         }
     }
 

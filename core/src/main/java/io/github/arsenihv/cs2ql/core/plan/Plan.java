@@ -15,10 +15,21 @@ import java.util.List;
  * where {@code where} holds, compute the measure, then aggregate by {@code keys}. Rows whose value is missing from
  * the data are excluded and counted by reason: {@code whereGaps} and {@code measureGaps} name the columns that can
  * be missing.
+ *
+ * <p>{@code modelColumns} and {@code inputs} appear only in the per-row query that the statistics read: the
+ * series' teams, format, map results as an A/B string, ratings, and the fixed values the baseline model needs.
  */
 public record Plan(Grain.Kind grain, Format format, List<Integer> mapJoins, List<String> joins, boolean events,
                    History history, List<String> filters, Column role, List<Column> columns, PExpr where, List<Column> whereGaps, MeasureKind measureKind, PExpr measure,
-                   List<Column> measureGaps, List<Key> keys, List<Param> params) {
+                   List<Column> measureGaps, List<Key> keys, List<Param> params, List<Column> modelColumns,
+                   List<ModelInput> inputs) {
+
+    /**
+     * A fixed value the baseline model reads per row ({@code ScenarioModel.Input}), computed as column {@code name}
+     * in the per-row query only.
+     */
+    public record ModelInput(String name, PExpr expr) {
+    }
 
     /**
      * A value computed per row in the scan. {@code sql} reads the tables ({@code s} series, {@code m} or
