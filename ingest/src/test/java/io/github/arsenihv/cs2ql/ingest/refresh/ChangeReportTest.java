@@ -60,7 +60,7 @@ class ChangeReportTest {
     @Test
     void theSameContentChangesNothing() throws Exception {
         try (Connection c = connect()) {
-            ChangeReport.Report r = ChangeReport.compare(c, oldSchema, old, UnaryOperator.identity());
+            ChangeReport.Report r = ChangeReport.compare(c, oldSchema, old, ChangeReport.SAME, ChangeReport.SAME);
             assertEquals(400, r.oldSeries());
             assertTrue(r.added().isEmpty() && r.removed().isEmpty() && r.changed().isEmpty(), r.changed().toString());
             assertEquals(r.oldHeadline(), r.newHeadline());
@@ -79,7 +79,7 @@ class ChangeReportTest {
         series.add(new SeriesRecord("new-series", gone.event(), gone.playedOn(), gone.startsAt(), gone.format(),
                 gone.teamA(), gone.teamB(), gone.mapsA(), gone.mapsB(), gone.winner(), gone.maps(), gone.veto()));
         try (Connection c = connect()) {
-            ChangeReport.Report r = ChangeReport.compare(c, oldSchema, with(series), UnaryOperator.identity());
+            ChangeReport.Report r = ChangeReport.compare(c, oldSchema, with(series), ChangeReport.SAME, ChangeReport.SAME);
             assertEquals(List.of(gone.sourceId()), r.removed());
             assertEquals(List.of("new-series"), r.added());
             assertEquals(List.of(s.sourceId()), List.copyOf(r.changed().keySet()));
@@ -91,10 +91,44 @@ class ChangeReportTest {
     }
 
     @Test
+    void renamesAreListedButDontCountTowardTheStop() throws Exception {
+        String team = old.series().get(0).teamA();
+        String current = team + " (renamed)";
+        UnaryOperator<String> teams = t -> t.equals(team) ? current : t;
+        List<SeriesRecord> series = new ArrayList<>();
+        int touched = 0;
+        for (SeriesRecord s : old.series()) {
+            if (s.teamA().equals(team) || s.teamB().equals(team)) {
+                touched++;
+            }
+            List<SeriesRecord.MapRecord> maps = new ArrayList<>();
+            for (SeriesRecord.MapRecord m : s.maps()) {
+                maps.add(new SeriesRecord.MapRecord(m.number(), m.name(), m.played(), m.decider(),
+                        m.winner() == null ? null : teams.apply(m.winner()), m.roundsA(), m.roundsB(),
+                        m.picker() == null ? null : teams.apply(m.picker())));
+            }
+            series.add(new SeriesRecord(s.sourceId(), s.event(), s.playedOn(), s.startsAt(), s.format(),
+                    teams.apply(s.teamA()), teams.apply(s.teamB()), s.mapsA(), s.mapsB(), teams.apply(s.winner()),
+                    maps, s.veto()));
+        }
+        try (Connection c = connect()) {
+            ChangeReport.Report without = ChangeReport.compare(c, oldSchema, with(series), ChangeReport.SAME,
+                    ChangeReport.SAME);
+            assertEquals(touched, without.changed().size(), "without the rename, every touched series changed");
+            ChangeReport.Report r = ChangeReport.compare(c, oldSchema, with(series), ChangeReport.SAME, teams);
+            assertTrue(r.changed().isEmpty(), r.changed().toString());
+            assertEquals(touched, r.renamed().size());
+            assertEquals(touched, r.renames().get("team " + team + " -> " + current));
+            assertEquals(0.0, r.changedShare());
+            assertFalse(r.stop());
+        }
+    }
+
+    @Test
     void stopsWhenManySeriesChange() throws Exception {
         List<SeriesRecord> series = new ArrayList<>(old.series().subList(10, old.series().size()));
         try (Connection c = connect()) {
-            assertTrue(ChangeReport.compare(c, oldSchema, with(series), UnaryOperator.identity()).stop());
+            assertTrue(ChangeReport.compare(c, oldSchema, with(series), ChangeReport.SAME, ChangeReport.SAME).stop());
         }
     }
 

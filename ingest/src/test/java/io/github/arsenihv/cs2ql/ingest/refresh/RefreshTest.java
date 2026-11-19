@@ -56,6 +56,8 @@ class RefreshTest {
         final List<String> log = new ArrayList<>();
         long revision = 100;
         String content = PAGE;
+        /** Whether "Old Alpha" redirects to "Alpha" today; false means a new page took the old title. */
+        boolean redirected = true;
 
         @Override
         public byte[] send(String api, String query, boolean post, String userAgent) {
@@ -74,6 +76,11 @@ class RefreshTest {
             } else if (q.contains("gcmtitle=Category:Pages storing")) {
                 body = Map.of("query", Map.of("pages", List.of(Map.of("pageid", 1, "title", "Cup", "lastrevid",
                         revision))));
+            } else if (api.equals(LiquipediaClient.CS_API) && q.contains("redirects=1") && q.contains("titles=")) {
+                body = Map.of("query", redirected
+                        ? Map.of("redirects", List.of(Map.of("from", "Old Alpha", "to", "Alpha")),
+                                "pages", List.of(Map.of("pageid", 5, "title", "Alpha")))
+                        : Map.of("pages", List.of(Map.of("pageid", 6, "title", "Old Alpha"))));
             } else if (q.contains("list=logevents")) {
                 body = Map.of("query", Map.of("logevents", List.of(Map.of("title", "Old Alpha", "timestamp",
                         "2026-06-01T00:00:00Z", "params", Map.of("target_title", "Alpha", "target_ns", 0)))));
@@ -121,6 +128,9 @@ class RefreshTest {
         assertEquals(1, series.size());
         assertEquals("Alpha", series.get(0).teamA(), "the move maps the cached old title to the current one");
         assertFalse(built.dataset().teams().containsKey("Old Alpha"));
+        assertEquals(Map.of("Old Alpha", "Alpha"), built.snapshot().teamRedirects());
+        assertEquals(1, wiki.log.stream().filter(q -> q.contains("titles=Old Alpha")).count(),
+                "one redirect check for the one moved team title");
 
         Path file = dir.resolve("snapshot.json");
         built.snapshot().write(file);
@@ -154,6 +164,29 @@ class RefreshTest {
         assertEquals(1, edited.changedPages());
         Refresh.Built rebuilt = Refresh.fetchAndBuild(client(dir, wiki, false), paths, edited, quiet);
         assertEquals(first.dataset().schemaName(), rebuilt.dataset().schemaName(), "same content, same version");
+    }
+
+    @Test
+    void aMovedTeamTitleThatIsALivePageAgainStaysItsOwnTeam(@TempDir Path dir) throws Exception {
+        Refresh.Paths paths = paths(dir);
+        FakeWiki wiki = new FakeWiki();
+        wiki.redirected = false;  // as Metizport: moved aside in 2024, a live team page again now
+        PrintStream quiet = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+        Refresh.Built built = Refresh.fetchAndBuild(client(dir, wiki, false), paths,
+                Refresh.plan(client(dir, wiki, false), paths, CLOCK), quiet);
+        assertEquals("Old Alpha", built.dataset().series().get(0).teamA());
+        assertTrue(built.snapshot().teamRedirects().isEmpty());
+    }
+
+    @Test
+    void offlineRebuildNeedsTheCheckedRedirects(@TempDir Path dir) throws Exception {
+        Refresh.Paths paths = paths(dir);
+        FakeWiki wiki = new FakeWiki();
+        PrintStream quiet = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+        Refresh.Built built = Refresh.fetchAndBuild(client(dir, wiki, false), paths,
+                Refresh.plan(client(dir, wiki, false), paths, CLOCK), quiet);
+        Snapshot unchecked = built.snapshot().withTeamRedirects(null);
+        assertThrows(IllegalStateException.class, () -> Refresh.build(client(dir, wiki, true), paths, unchecked));
     }
 
     @Test
@@ -204,7 +237,8 @@ class RefreshTest {
         for (int i = 0; i < removed; i++) {
             r.add("gone" + i);
         }
-        return new ChangeReport.Report("lp_000000000000", old, old, List.of(), r, c, new TreeMap<>(), new TreeMap<>(),
-                new TreeMap<>(), null, null, null, null);
+        return new ChangeReport.Report("lp_000000000000", old, old, List.of(), r, c, new TreeMap<>(),
+                List.of("renamed1", "renamed2"), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), null, null, null,
+                null);
     }
 }
