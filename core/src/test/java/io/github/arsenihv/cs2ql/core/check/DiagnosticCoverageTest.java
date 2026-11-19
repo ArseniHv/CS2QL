@@ -102,8 +102,8 @@ class DiagnosticCoverageTest {
         Set<String> tested = new TreeSet<>(NOT_GIVEN);
         CASES.forEach(c -> tested.add(c.code()));
         ExamplesFile.failing().forEach(f -> tested.addAll(f.codes()));
-        // Codes the other core and cli tests check by name (W102, W103 and W107 in the cli property tests).
-        for (String dir : List.of("core/src/test/java", "cli/src/test/java")) {
+        // Codes the other tests check by name (W102, W103 and W107 in the engine property tests).
+        for (String dir : List.of("core/src/test/java", "engine/src/test/java", "cli/src/test/java")) {
             try (Stream<Path> files = Files.walk(root.resolve(dir))) {
                 for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
                     if (file.getFileName().toString().equals("DiagnosticCoverageTest.java")) {

@@ -23,9 +23,16 @@ public record CompiledSql(String text, List<Param> params, Output output, Compil
 
     /**
      * Result columns: the keys' columns, then {@code k} (rates), {@code n}, {@code mean} (averages), one count
-     * column per exclusion reason, and {@code first_date}/{@code last_date} of the rows counted.
+     * column per exclusion reason, and {@code first_date}/{@code last_date} of the rows counted. In the per-row query,
+     * {@code roleColumn} names the column holding the pov team's id (null without a pov role), so the evidence can
+     * say which team a row counted.
      */
-    public record Output(List<KeyColumns> keys, boolean hasK, boolean hasMean, List<Exclusion> exclusions) {
+    public record Output(List<KeyColumns> keys, boolean hasK, boolean hasMean, List<Exclusion> exclusions,
+                         String roleColumn) {
+
+        public Output(List<KeyColumns> keys, boolean hasK, boolean hasMean, List<Exclusion> exclusions) {
+            this(keys, hasK, hasMean, exclusions, null);
+        }
     }
 
     /** A key's label and type, and the result columns holding it (two for a score: won, lost). */

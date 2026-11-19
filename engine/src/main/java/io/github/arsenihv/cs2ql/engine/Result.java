@@ -1,4 +1,4 @@
-package io.github.arsenihv.cs2ql.cli;
+package io.github.arsenihv.cs2ql.engine;
 
 import io.github.arsenihv.cs2ql.core.Diagnostic;
 import io.github.arsenihv.cs2ql.core.check.CheckedQuery;
@@ -13,11 +13,13 @@ import java.util.Map;
 /**
  * The outcome of running one query: either errors, or numbers with their evidence. It holds what the Result JSON
  * (docs/result-json.md) and the text report show. {@code stats} holds the interval, baseline and verdict of the
- * totals; each group has its own.
+ * totals; each group has its own. {@code evidence} lists the rows behind a rate or an average, in the per-row
+ * query's order; it's empty for {@code count}, which has no per-row query.
  */
 public record Result(String text, CheckedQuery query, Dataset dataset, Counts totals, Stats stats, List<Group> groups,
                      List<Excluded> excluded, LocalDate firstDate, LocalDate lastDate, CompiledSql sql,
-                     List<Diagnostic> errors, List<Diagnostic> warnings, Instant computedAt) {
+                     List<Diagnostic> errors, List<Diagnostic> warnings, Instant computedAt,
+                     List<Evidence.Row> evidence) {
 
     /** {@code k} and {@code rate} are null unless the measure is a rate, {@code mean} unless it's an average. */
     public record Counts(long n, Long k, BigDecimal rate, BigDecimal mean) {
@@ -54,7 +56,7 @@ public record Result(String text, CheckedQuery query, Dataset dataset, Counts to
     public static Result failed(String text, Dataset dataset, List<Diagnostic> errors, List<Diagnostic> warnings,
                                 Instant computedAt) {
         return new Result(text, null, dataset, null, null, List.of(), List.of(), null, null, null, errors, warnings,
-                computedAt);
+                computedAt, List.of());
     }
 
     public boolean ok() {

@@ -8,7 +8,7 @@ How CS2QL checks that its numbers are right, what it measured, and what isn't co
 |---|---|---|---|
 | Reference results | Ten numbers from the prototype CSV (`docs/reference-results.md`), through the Java loader and the compiler | `cli/PrototypeReferenceTest`, `ingest/ReferenceResultsTest` | No: they need the gitignored CSV, so run them locally |
 | Differential tests | All 20 examples, compiled, against their hand-written SQL in `docs/examples.md` on seeded synthetic data: every group, every exclusion reason, and the strength baselines of Q05, Q12, Q13 and Q14 | `cli/DifferentialTest` | Yes |
-| Property-based differential test | Generated datasets and generated queries against an independent Java evaluator (below) | `cli/PropertyTest` | Yes |
+| Property-based differential test | Generated datasets and generated queries against an independent Java evaluator (below) | `engine/PropertyTest` | Yes |
 | Golden SQL | The SQL text of 31 queries, so any change to the generator shows up as a diff to review | `core/sql/GoldenSqlTest` | Yes |
 | Semantic errors | Every documented error code; one query per error site in `Analyzer`, checking code, message and position | `core/check/AnalyzerTest`, `core/check/DiagnosticCoverageTest` | Yes |
 | Determinism | Canonical form and hash under layout, comments, keyword case and team aliases; byte-identical JSON across runs, bootstrap included | `core/check/CanonicalPropertyTest`, `cli/DifferentialTest` | Yes |
@@ -19,7 +19,7 @@ How CS2QL checks that its numbers are right, what it measured, and what isn't co
 
 jqwik 1.10.2 generates the inputs; when a property fails it shrinks them to a small counterexample.
 
-**Compiler against an independent evaluator** (`cli/PropertyTest`). Each try generates a dataset of 1 to 45 series between 4 teams (random formats, map results, unplayed deciders listed or not, ratings with ties) and 1 to 4 queries from 10 families: map 1 winner, maps played, `count`, `avg`, `maps(t) ~ pattern`, `series(t, n) ~ pattern`, `streak(t)` above or below a threshold, `pov t = map[1].winner`, `pov t = stronger` and a named team, with optional format, date and score filters and `group by format`. Patterns are random strings from the pattern grammar. The dataset goes through the real loader into PostgreSQL 18 (Testcontainers), and the result of every query must equal what the evaluator gives:
+**Compiler against an independent evaluator** (`engine/PropertyTest`). Each try generates a dataset of 1 to 45 series between 4 teams (random formats, map results, unplayed deciders listed or not, ratings with ties) and 1 to 4 queries from 10 families: map 1 winner, maps played, `count`, `avg`, `maps(t) ~ pattern`, `series(t, n) ~ pattern`, `streak(t)` above or below a threshold, `pov t = map[1].winner`, `pov t = stronger` and a named team, with optional format, date and score filters and `group by format`. Patterns are random strings from the pattern grammar. The dataset goes through the real loader into PostgreSQL 18 (Testcontainers), and the result of every query must equal what the evaluator gives:
 
 - n, k and the mean; every group; the total of excluded rows; the first and last date
 - the interval method (Wilson for one row per series, cluster bootstrap for `pov t = any`), and an interval that contains the rate
@@ -55,7 +55,7 @@ Measured on 2026-11-19 on `lp_9ca9818f5795` (64,451 series, 126,338 played maps)
 
 | | p50 | p95 | max |
 |---|---:|---:|---:|
-| Compile, all 18 queries | 81 µs | 205 µs | |
+| Compile, all 18 queries | 81 Âµs | 205 Âµs | |
 | Query, all 18 queries, before Milestone 6 (5 runs each) | 749 ms | 3,730 ms | 4,286 ms |
 | Query, all 18 queries, now (20 runs each) | 671 ms | 2,427 ms | 2,888 ms |
 

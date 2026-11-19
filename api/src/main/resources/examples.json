@@ -1,0 +1,64 @@
+{
+  "examples": [
+    {
+      "id": "map1",
+      "title": "Does the map 1 winner win the BO3?",
+      "query": "series bo3\nmeasure winner = map[1].winner",
+      "note": "A coin flip gives 75% here, not 50%: the map 1 winner needs one of the next two maps."
+    },
+    {
+      "id": "map1-in-2-1",
+      "title": "Map 1 winner in series that went to a decider",
+      "query": "series bo3 where score = 2-1\nmeasure winner = map[1].winner",
+      "note": "Once a series reaches map 3, winning map 1 should no longer matter if maps were coin flips."
+    },
+    {
+      "id": "decider-momentum",
+      "title": "Does the map 2 winner carry momentum into the decider?",
+      "query": "series bo3\npov t = map[2].winner\nwhere score = 2-1\nmeasure map[3].winner = t\ncontrol strength",
+      "note": "Compared with what pre-series Elo expects, so stronger teams don't pass for momentum."
+    },
+    {
+      "id": "stronger-decider",
+      "title": "How often the stronger team wins the decider",
+      "query": "series bo3\npov t = stronger\nwhere score = 2-1\nmeasure map[3].winner = t",
+      "note": "Stronger means the higher pre-series Elo rating. Ratings stay hidden; they're only a control."
+    },
+    {
+      "id": "fatigue",
+      "title": "Teams that lost their previous series within 3 days",
+      "query": "series bo3\npov t = any\nwhere prev(t).lost and days_since(prev(t)) <= 3\nmeasure winner = t\ncontrol strength",
+      "note": "Two rows per series (one per team), so the interval is a cluster bootstrap over series."
+    },
+    {
+      "id": "streak",
+      "title": "Teams on a 3+ series win streak",
+      "query": "series\npov t = any\nwhere streak(t) >= 3\nmeasure winner = t\ncontrol strength",
+      "note": "Hot teams are usually strong teams. The strength baseline separates the two."
+    },
+    {
+      "id": "reverse-sweep",
+      "title": "The next series after a reverse sweep",
+      "query": "series\npov t = any\nwhere prev(t).maps ~ \"LWW\"\nmeasure winner = t\ncontrol strength",
+      "note": "maps ~ \"LWW\" matches the whole map sequence: lost map 1, then won maps 2 and 3."
+    },
+    {
+      "id": "overtime",
+      "title": "Overtime rate by map",
+      "query": "maps\nmeasure overtime\ngroup by name",
+      "note": "Maps grain: maps of one series aren't independent, so intervals use a cluster bootstrap."
+    },
+    {
+      "id": "bo5",
+      "title": "Map 1 winner in BO5s",
+      "query": "series bo5\nmeasure winner = map[1].winner",
+      "note": "Few BO5s are played, so expect a wide interval and a small-sample warning."
+    },
+    {
+      "id": "maps-played",
+      "title": "Maps played per series, by format",
+      "query": "series\nmeasure avg maps_played\ngroup by format",
+      "note": "An average: the interval is a bootstrap, and there's no coin-flip baseline."
+    }
+  ]
+}

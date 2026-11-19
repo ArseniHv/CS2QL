@@ -1,4 +1,6 @@
-package io.github.arsenihv.cs2ql.cli;
+package io.github.arsenihv.cs2ql.ingest.testing;
+
+
 
 import io.github.arsenihv.cs2ql.ingest.load.Dataset;
 import io.github.arsenihv.cs2ql.ingest.model.SeriesRecord;
@@ -18,17 +20,17 @@ import java.util.TreeMap;
  * Vitality vs Spirit series for example Q06, map pickers (a few unknown), seven-step vetoes for most series, and
  * whole-number ratings for every team, so some series have no stronger team. Small enough to load in a second, so differential tests run in CI.
  */
-final class SyntheticData {
+public final class SyntheticData {
 
-    static final List<String> TEAMS = List.of("Vitality", "Spirit", "Natus Vincere", "G2", "FaZe", "MOUZ",
+    public static final List<String> TEAMS = List.of("Vitality", "Spirit", "Natus Vincere", "G2", "FaZe", "MOUZ",
             "Team Liquid", "Heroic");
-    static final List<String> MAPS = List.of("Ancient", "Anubis", "Dust2", "Inferno", "Mirage", "Nuke", "Train");
-    static final List<String> EVENTS = List.of("Cup A", "Cup B", "Major C", "League D");
+    public static final List<String> MAPS = List.of("Ancient", "Anubis", "Dust2", "Inferno", "Mirage", "Nuke", "Train");
+    public static final List<String> EVENTS = List.of("Cup A", "Cup B", "Major C", "League D");
 
     private SyntheticData() {
     }
 
-    static Dataset build(long seed, int count) {
+    public static Dataset build(long seed, int count) {
         Random r = new Random(seed);
         LocalDate start = LocalDate.of(2024, 11, 1);
         LocalDate end = start.plusDays((count - 1) / 3);

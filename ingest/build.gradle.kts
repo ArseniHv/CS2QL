@@ -1,6 +1,7 @@
 // Source adapters, entity resolution and loading into a dataset-version schema.
 plugins {
     application
+    `java-test-fixtures`
 }
 
 dependencies {

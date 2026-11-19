@@ -1,5 +1,11 @@
 package io.github.arsenihv.cs2ql.cli;
 
+import io.github.arsenihv.cs2ql.db.DatasetVersions;
+import io.github.arsenihv.cs2ql.engine.Dataset;
+import io.github.arsenihv.cs2ql.engine.QueryRunner;
+import io.github.arsenihv.cs2ql.engine.Result;
+import io.github.arsenihv.cs2ql.engine.ResultJson;
+import io.github.arsenihv.cs2ql.engine.TextReport;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -102,11 +108,12 @@ public final class Main {
         String url = env.getOrDefault("CS2QL_DB_URL", "jdbc:postgresql://localhost:5432/cs2ql");
         try (Connection c = DriverManager.getConnection(url, env.getOrDefault("CS2QL_DB_USER", "cs2ql"),
                 env.getOrDefault("CS2QL_DB_PASSWORD", "cs2ql"))) {
-            List<Dataset.Version> versions = Dataset.list(c);
+            List<DatasetVersions.Version> versions = Dataset.list(c);
             if (list) {
                 String preferred = Dataset.defaultVersion(versions);
-                for (Dataset.Version v : versions) {
-                    out.println(v.schema() + "  loaded " + v.createdAt() + (v.schema().equals(preferred) ? "  (default)" : ""));
+                for (DatasetVersions.Version v : versions) {
+                    out.println(v.schema() + "  loaded " + v.createdAt()
+                            + (v.promotedAt() == null ? "" : "  promoted " + v.promotedAt()) + (v.schema().equals(preferred) ? "  (default)" : ""));
                 }
                 return 0;
             }

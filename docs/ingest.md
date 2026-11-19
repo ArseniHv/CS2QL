@@ -184,3 +184,67 @@ Result against `lp_9ca9818f5795`:
 - **Results:** where both have a series, they agree on who won almost always (99.94% of joined series).
 - **Map order:** disagreements are 2.6%. Every order that's provably wrong is wrong in Kaggle. Liquipedia also sided with the independent source in all 10 disputes checked in Milestone 0. So Liquipedia's order is the one to trust.
 - **The 25 not joined:** they include matches Liquipedia's own rules reject or records differently.
+
+## Monthly refresh
+
+Run it once a month. It never edits a loaded version: it builds a new one next to the old ones, so permalinks to old versions keep working.
+
+```bash
+./gradlew :ingest:run --args="refresh"
+```
+
+What it does, in order:
+
+1. **Live listing**, never from the request cache: CS2 events with their tier, LAN and status categories, then every match page with its latest revision id (`generator=categorymembers&prop=info`), then the revision of `Module:Timezone/Data` on the commons wiki. The hidden match category holds 19,619 pages (November 2026), most of them CS:GO-era. Only pages owned by a finished CS2 event go into the snapshot, about 4,700.
+2. **Move log** (`list=logevents&letype=move`, namespace 0) from where the previous refresh stopped. The first refresh reads from CS2's release (2023-09-27).
+3. **Revisions by id**: only revisions not yet in `data/liquipedia_revisions/` are fetched, 50 per request (`revids=`). A revision never changes, so this store never expires.
+4. **Team codes**: only new (code, date) pairs are expanded, 30 s apart. Page moves map old team titles from cached expansions to the current titles, so a moved team page stays one team.
+5. **Offline build** of the whole version from the snapshot, with Elo over the full history and the same settings. The snapshot goes to `data/liquipedia_snapshots/<version>.json`.
+6. **Change report** against the current default version, then a load. The new version is **not** made the default.
+
+Options:
+
+| Option | Effect |
+|---|---|
+| `--list-only` | Steps 1 and 2 only, then the request budget. Fetches no pages and loads nothing |
+| `--snapshot FILE` | Rebuild a snapshot offline. It fails if a revision or a team expansion is missing |
+| `--accept-changes` | Load even though the report says stop |
+| `--dry-run` | Build and report, but don't load |
+
+Exit codes: 0 for loaded or no change, 2 for usage or database problems, 3 for stopped for a look.
+
+### Request budget
+
+Measured on 2026-11-19 with `--list-only`:
+- Listing: 82 requests. Most of these are the 19,619-page match listing and the category pages of 4,600 events.
+- Move log since 2023-09-27: 11 requests for 1,816 moves.
+- Wall time: 4 minutes at one request per 2.5 s.
+
+The first full refresh fetches every owned page, because no revision is stored yet. That's about 95 batches of 50 and about 115 MB. Later refreshes fetch only changed revisions. That's expected to be 5 to 25 batches; replace this estimate with the number from the second real run. New team pairs add 30 s per batch of expansions.
+
+### Reading the report
+
+- **Series added, removed and changed**, by match id, with up to 10 examples. Each change lists the fields that differ (date, event, format, teams, score, winner, maps). Loose matches have ids that start with their page title, and page moves are applied to them, so a moved page isn't counted as removed and added.
+- **Rejections by reason**, before and now. A jump in one reason, such as "no round scores", points at a parser problem.
+- **Headline numbers**: the map 1 winner's BO3 win rate and the decider rate, before and now. They should move by a fraction of a point.
+- **Elo calibration on the new months**: log loss and Brier on established ratings after the old version's last date. Coin flip is 0.6931; the tuned test log loss was 0.6478.
+- **Kaggle cross-check**, if `data/cs2_all_tiers_games.csv` is newer than the default version.
+
+**When to stop:** if more than 1% of the series accepted before changed or vanished, the refresh doesn't load and exits with 3. That usually means a site-wide template change broke the parser. Look at the examples. If the changes are real corrections, rerun with `--accept-changes`. If they're a parser problem, fix the parser, add a test and rerun; the stored revisions make the rerun free.
+
+"No change" means the build has the same hash as the default version, so nothing is loaded. Bot edits that change no series give the same hash.
+
+### Promote or roll back
+
+Check the new version with the CLI (`-d lp_<hash>`), then make it the default:
+
+```bash
+./gradlew :ingest:run --args="promote lp_<hash>"
+```
+
+Promotion sets `promoted_at` (migration V3), and the version promoted most recently is the default. With none promoted, the newest Liquipedia version is the default. To roll back, promote the previous version again. The API re-reads the version list within a minute. Permalinks name their own version and never change.
+
+### Known limits
+
+- If a moved team's old title is later reused by a different team, cached expansions from before the move are mapped to the wrong team. This hasn't been seen yet; the change report would show it as changed teams.
+- The team-expansion cache (`data/liquipedia_team_expansions.json`) is part of what a snapshot needs. Deleting it makes an offline rebuild impossible until the expansions are fetched again.

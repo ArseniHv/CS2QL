@@ -43,7 +43,7 @@ class MigrationsTest {
 
     @Test
     void migratingTwiceAppliesEveryMigrationOnceThenNothing() {
-        assertEquals(2, migrate("ds_twice"));  // V1 schema, V2 materialised team_series
+        assertEquals(3, migrate("ds_twice"));  // V1 schema, V2 materialised team_series, V3 promoted_at
         assertEquals(0, migrate("ds_twice"));
     }
 

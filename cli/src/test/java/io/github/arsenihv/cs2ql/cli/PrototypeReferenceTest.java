@@ -1,5 +1,9 @@
 package io.github.arsenihv.cs2ql.cli;
 
+import io.github.arsenihv.cs2ql.engine.Dataset;
+import io.github.arsenihv.cs2ql.engine.QueryRunner;
+import io.github.arsenihv.cs2ql.engine.Result;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

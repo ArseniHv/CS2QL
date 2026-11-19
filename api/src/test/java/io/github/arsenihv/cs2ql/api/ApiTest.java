@@ -1,0 +1,150 @@
+package io.github.arsenihv.cs2ql.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.arsenihv.cs2ql.db.ApiAccess;
+import io.github.arsenihv.cs2ql.ingest.load.DatasetLoader;
+import io.github.arsenihv.cs2ql.ingest.testing.SyntheticData;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * The API end to end: a real PostgreSQL with a synthetic dataset, the API's own restricted role, and HTTP requests
+ * against the running server.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "cs2ql.rate.queries-per-minute=60", "cs2ql.rate.query-burst=40", "cs2ql.query.max-length=300"})
+class ApiTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String PASSWORD = "api-test";
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
+    private static String schema;
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) throws Exception {
+        POSTGRES.start();
+        String url = POSTGRES.getJdbcUrl();
+        schema = new DatasetLoader(url, POSTGRES.getUsername(), POSTGRES.getPassword())
+                .load(SyntheticData.build(11, 300)).schema();
+        ApiAccess.migrateApp(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+        try (Connection c = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            ApiAccess.ensureRole(c, ApiAccess.DEFAULT_ROLE, PASSWORD);
+            ApiAccess.grant(c, ApiAccess.DEFAULT_ROLE);
+        }
+        registry.add("spring.datasource.url", () -> url);
+        registry.add("spring.datasource.username", () -> ApiAccess.DEFAULT_ROLE);
+        registry.add("spring.datasource.password", () -> PASSWORD);
+    }
+
+    @AfterAll
+    static void stop() {
+        POSTGRES.stop();
+    }
+
+    @LocalServerPort
+    int port;
+
+    private final HttpClient http = HttpClient.newHttpClient();
+
+    private HttpResponse<String> post(String path, String body) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String query(String text) {
+        ObjectNode n = JSON.createObjectNode();
+        n.put("query", text);
+        return JSON.writeValueAsString(n);
+    }
+
+    @Test
+    void runsAQueryAndItsPermalinkGivesTheSameAnswer() throws Exception {
+        HttpResponse<String> r = post("/api/query", query("series bo3\nmeasure winner = map[1].winner"));
+        assertEquals(200, r.statusCode(), r.body());
+        JsonNode result = JSON.readTree(r.body());
+        assertEquals(schema, result.path("dataset").path("version").asString());
+        long n = result.path("result").path("n").asLong();
+        assertTrue(n > 0);
+        assertEquals(0.75, result.path("result").path("baseline").path("coin_flip").asDouble(), 1e-9);
+        String permalink = result.path("permalink").asString();
+
+        HttpResponse<String> again = get("/api" + permalink);
+        assertEquals(200, again.statusCode(), again.body());
+        JsonNode same = JSON.readTree(again.body());
+        assertEquals(result.path("result"), same.path("result"));
+        assertEquals(result.path("evidence"), same.path("evidence"));
+
+        HttpResponse<String> rows = get("/api" + permalink + "/rows?offset=0&limit=5");
+        assertEquals(200, rows.statusCode(), rows.body());
+        JsonNode page = JSON.readTree(rows.body());
+        assertEquals(n, page.path("total").asLong());
+        assertEquals(5, page.path("rows").size());
+        JsonNode first = page.path("rows").path(0);
+        assertEquals("bo3", first.path("series").path("format").asString());
+        assertTrue(first.path("hit").isBoolean());
+        assertFalse(first.path("series").path("maps").isEmpty());
+        String newest = first.path("series").path("date").asString();
+        String fifth = page.path("rows").path(4).path("series").path("date").asString();
+        assertTrue(newest.compareTo(fifth) >= 0, "newest first");
+    }
+
+    @Test
+    void reportsCompileErrorsWithPositions() throws Exception {
+        HttpResponse<String> r = post("/api/query", query("series bo3\nmeasure winner = map[3].winner"));
+        assertEquals(422, r.statusCode());
+        JsonNode error = JSON.readTree(r.body()).path("errors").path(0);
+        assertFalse(error.path("code").asString().isEmpty());
+        assertEquals(2, error.path("line").asInt());
+
+        HttpResponse<String> check = post("/api/check", query("series bo3 where tema = Vitality measure count"));
+        assertEquals(200, check.statusCode());
+        JsonNode diag = JSON.readTree(check.body()).path("errors").path(0);
+        assertEquals(1, diag.path("line").asInt());
+        assertTrue(diag.path("column").asInt() > 1);
+    }
+
+    @Test
+    void refusesWhatItShouldNotRun() throws Exception {
+        assertEquals(413, post("/api/query", query("series measure count " + "#".repeat(400))).statusCode());
+        assertEquals(400, post("/api/query", "not json").statusCode());
+        assertEquals(400, post("/api/query", query("   ")).statusCode());
+        assertEquals(404, post("/api/query", "{\"query\": \"series measure count\", \"dataset\": \"lp_ffffffffffff\"}")
+                .statusCode());
+        assertEquals(404, get("/api/r/" + "0".repeat(64) + "/" + schema).statusCode());
+        assertEquals(404, get("/api/r/x/y").statusCode());
+        HttpResponse<String> sqlish = post("/api/query", query("series measure count; DROP TABLE series"));
+        assertEquals(422, sqlish.statusCode(), "a syntax error, never SQL");
+    }
+
+    @Test
+    void listsExamplesAndDatasets() throws Exception {
+        JsonNode examples = JSON.readTree(get("/api/examples").body()).path("examples");
+        assertTrue(examples.size() >= 5);
+        JsonNode datasets = JSON.readTree(get("/api/datasets").body());
+        assertEquals(schema, datasets.path("default").asString());
+        assertEquals(schema, datasets.path("versions").path(0).path("version").asString());
+    }
+}

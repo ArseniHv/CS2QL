@@ -1,4 +1,4 @@
-package io.github.arsenihv.cs2ql.cli;
+package io.github.arsenihv.cs2ql.engine;
 
 import io.github.arsenihv.cs2ql.core.Compiler;
 import io.github.arsenihv.cs2ql.core.Diagnostic;
@@ -20,6 +20,7 @@ import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -38,12 +39,22 @@ public final class QueryRunner {
 
     static final int SMALL_SAMPLE = 30;
     static final int SHORT_RANGE_DAYS = 90;
-    static final String TIMEOUT = "30s";
+    static final Duration TIMEOUT = Duration.ofSeconds(30);
 
     private final Clock clock;
+    private final Duration timeout;
 
     public QueryRunner(Clock clock) {
+        this(clock, TIMEOUT);
+    }
+
+    /** {@code timeout} is the statement timeout for each of the two queries (the API uses less than the CLI). */
+    public QueryRunner(Clock clock, Duration timeout) {
+        if (timeout.isNegative() || timeout.isZero()) {
+            throw new IllegalArgumentException("Timeout must be positive: " + timeout);
+        }
         this.clock = clock;
+        this.timeout = timeout;
     }
 
     public Result run(Connection c, Dataset dataset, String text) throws SQLException {
@@ -54,9 +65,13 @@ public final class QueryRunner {
         CompiledSql sql = compiled.sql();
         List<Row> rows = new ArrayList<>();
         List<Statistics.Obs> observations = new ArrayList<>();
-        execute(c, dataset, sql, rs -> rows.add(row(rs, sql.output(), dataset)),
-                sql.rows() == null ? null : rs -> observations.add(observation(rs, sql.rows().output(), dataset,
-                        compiled.query())));
+        List<Evidence.Row> evidence = new ArrayList<>();
+        execute(c, dataset, sql, timeout, rs -> rows.add(row(rs, sql.output(), dataset)),
+                sql.rows() == null ? null : rs -> {
+                    Statistics.Obs o = observation(rs, sql.rows().output(), dataset, compiled.query());
+                    observations.add(o);
+                    evidence.add(evidenceRow(rs, sql.rows().output(), o));
+                });
 
         List<Result.Group> groups = new ArrayList<>();
         Map<String, Long> excluded = new LinkedHashMap<>();
@@ -106,7 +121,8 @@ public final class QueryRunner {
         warnings.addAll(statisticsWarnings(compiled.query(), totals, stats));
         warnings.sort(Comparator.comparing(Diagnostic::code));
         return new Result(text, compiled.query(), dataset, totals, stats.totals(), List.copyOf(groups),
-                List.copyOf(exclusions), first, last, sql, List.of(), List.copyOf(warnings), clock.instant());
+                List.copyOf(exclusions), first, last, sql, List.of(), List.copyOf(warnings), clock.instant(),
+                List.copyOf(evidence));
     }
 
     private static List<Diagnostic> statisticsWarnings(CheckedQuery q, Result.Counts totals,
@@ -141,15 +157,15 @@ public final class QueryRunner {
     }
 
     /** Runs the counts query and, if there is one, the per-row query, in one read-only transaction. */
-    private static void execute(Connection c, Dataset dataset, CompiledSql sql, RowReader counts, RowReader perRow)
-            throws SQLException {
+    private static void execute(Connection c, Dataset dataset, CompiledSql sql, Duration timeout, RowReader counts,
+                                RowReader perRow) throws SQLException {
         boolean autoCommit = c.getAutoCommit();
         c.setAutoCommit(false);
         try {
             try (Statement s = c.createStatement()) {
                 s.execute("SET TRANSACTION READ ONLY");
                 s.execute("SET LOCAL search_path TO " + dataset.version());  // checked against the schema list
-                s.execute("SET LOCAL statement_timeout = '" + TIMEOUT + "'");
+                s.execute("SET LOCAL statement_timeout = " + timeout.toMillis());  // a number of milliseconds
                 // JIT compiling took about 140 ms in the largest plans and never paid for itself on 64k series
                 // (EXPLAIN ANALYZE, docs/verification.md).
                 s.execute("SET LOCAL jit = off");
@@ -221,6 +237,23 @@ public final class QueryRunner {
                     rs.getString("model_seq"), map, eloA, eloB, inputs);
         }
         return new Statistics.Obs(rs.getLong("series_id"), key, hit, value, model);
+    }
+
+    /** What the evidence list shows for one row: the series, the pov team if any, the map, and what it counted. */
+    private static Evidence.Row evidenceRow(ResultSet rs, CompiledSql.Output out, Statistics.Obs o) throws SQLException {
+        Long team = null;
+        if (out.roleColumn() != null) {
+            long id = rs.getLong(out.roleColumn());
+            team = rs.wasNull() ? null : id;
+        }
+        Integer map = null;
+        ResultSetMetaData meta = rs.getMetaData();
+        for (int i = 1; i <= meta.getColumnCount(); i++) {
+            if (meta.getColumnLabel(i).equals("model_map")) {
+                map = rs.getInt(i);
+            }
+        }
+        return new Evidence.Row(o.seriesId(), team, map, o.hit(), o.value());
     }
 
     private static Row row(ResultSet rs, CompiledSql.Output out, Dataset dataset) throws SQLException {
