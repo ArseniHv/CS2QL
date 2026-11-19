@@ -34,8 +34,15 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class DifferentialTest {
 
-    /** Examples without roles, patterns, history or strength (PLAN.md, Milestone 3). */
-    static final List<String> EXAMPLES = List.of("Q01", "Q02", "Q06", "Q16", "Q17", "Q19", "Q20");
+    /** Every example in docs/examples.md. */
+    static final List<String> EXAMPLES = List.of("Q01", "Q02", "Q03", "Q04", "Q05", "Q06", "Q07", "Q08", "Q09", "Q10",
+            "Q11", "Q12", "Q13", "Q14", "Q15", "Q16", "Q17", "Q18", "Q19", "Q20");
+
+    /**
+     * Examples with {@code control strength}, which arrives in Milestone 5. They run without it here: every team in
+     * the synthetic data has a rating, so the hand-written SQL's k and n don't depend on the ratings.
+     */
+    static final List<String> CONTROL_STRENGTH = List.of("Q05", "Q12", "Q13", "Q14");
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-17T12:00:00Z"), ZoneOffset.UTC);
 
     private static PostgreSQLContainer postgres;
@@ -65,19 +72,37 @@ class DifferentialTest {
         Map<String, String[]> examples = HandWrittenSql.examples();
         return EXAMPLES.stream().map(id -> DynamicTest.dynamicTest(id, () -> {
             String[] ex = examples.get(id);
+            String query = withoutControl(id, ex[0]);
             try (Connection c = connect()) {
                 List<Map<String, String>> expected = HandWrittenSql.run(c, schema, ex[1], ex[2]);
-                Result actual = new QueryRunner(CLOCK).run(c, Dataset.load(c, schema), ex[0]);
+                Result actual = new QueryRunner(CLOCK).run(c, Dataset.load(c, schema), query);
                 assertTrue(actual.ok(), () -> id + " -> " + actual.errors());
                 assertEquals(byKey(expected), byKey(actual), id);
                 assertTrue(actual.totals().n() > 0, id + " should have rows on the synthetic data");
-                long handExcluded = expected.stream().map(r -> r.get("excluded_no_rounds"))
-                        .mapToLong(v -> v == null ? 0 : Long.parseLong(v)).sum();
-                long ourExcluded = actual.excluded().stream().filter(e -> e.reason().equals("no rounds"))
-                        .mapToLong(Result.Excluded::rows).sum();
-                assertEquals(handExcluded, ourExcluded, id + " rows excluded for missing rounds");
+                Map<String, Long> handExcluded = new TreeMap<>();
+                for (Map<String, String> r : expected) {
+                    r.forEach((col, v) -> {
+                        if (col.startsWith("excluded_") && v != null) {
+                            handExcluded.merge(col, Long.parseLong(v), Long::sum);
+                        }
+                    });
+                }
+                handExcluded.values().removeIf(v -> v == 0);
+                Map<String, Long> ourExcluded = new TreeMap<>();
+                for (Result.Excluded e : actual.excluded()) {
+                    ourExcluded.merge("excluded_" + e.reason().replaceAll("[^a-z0-9]+", "_"), e.rows(), Long::sum);
+                }
+                ourExcluded.values().removeIf(v -> v == 0);
+                assertEquals(handExcluded, ourExcluded, id + " excluded rows by reason");
                 if (id.equals("Q17")) {
-                    assertTrue(ourExcluded > 0, "the synthetic data has maps without round scores");
+                    assertTrue(ourExcluded.getOrDefault("excluded_no_rounds", 0L) > 0,
+                            "the synthetic data has maps without round scores");
+                }
+                if (List.of("Q03", "Q07", "Q09").contains(id)) {
+                    assertTrue(ourExcluded.getOrDefault("excluded_no_picker", 0L) > 0, "some pickers are unknown");
+                }
+                if (id.equals("Q10")) {
+                    assertTrue(ourExcluded.getOrDefault("excluded_no_stronger_team", 0L) > 0, "some ratings are tied");
                 }
                 if (id.equals("Q19")) {
                     assertTrue(actual.groups().stream().anyMatch(g -> g.key() == null), "some 2-0s list no decider");
@@ -86,14 +111,23 @@ class DifferentialTest {
         }));
     }
 
-    /** Group key to "k n mean", from the hand-written SQL's rows. */
+    static String withoutControl(String id, String query) {
+        if (!CONTROL_STRENGTH.contains(id)) {
+            return query;
+        }
+        assertTrue(query.contains("control strength"), id);
+        return query.replace("control strength", "").strip();
+    }
+
+    /** Group key to "k n mean", from the hand-written SQL's rows. Booleans read "t" and "f" through JDBC. */
     private static Map<String, String> byKey(List<Map<String, String>> rows) {
         Map<String, String> out = new TreeMap<>();
         for (Map<String, String> r : rows) {
             String key = "";
             for (Map.Entry<String, String> e : r.entrySet()) {
-                if (!List.of("k", "n", "mean").contains(e.getKey()) && !e.getKey().startsWith("excluded")) {
-                    key = e.getValue() == null ? "(missing)" : e.getValue();
+                if (!List.of("k", "n", "mean", "expected").contains(e.getKey()) && !e.getKey().startsWith("excluded")) {
+                    key = e.getValue() == null ? "(missing)" : e.getValue().equals("t") ? "true"
+                            : e.getValue().equals("f") ? "false" : e.getValue();
                 }
             }
             out.put(key, counts(r.get("k"), r.get("n"), r.get("mean") == null ? null : new BigDecimal(r.get("mean"))));

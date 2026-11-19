@@ -124,6 +124,7 @@ public final class Analyzer {
         shapeChecks(where);
         warnAboutConstruction(pov, where, measure);
         warnAboutMissingTeams(pov, where, measure);
+        warnAboutHistory(where, measure, keyExprs);
 
         if (!errors.isEmpty()) {
             return new Analysis(null, List.copyOf(errors), List.copyOf(warnings));
@@ -958,6 +959,25 @@ public final class Analyzer {
             warning("W101", "With `pov " + pov.variable() + " = any`, this rate is 50% by construction: every row "
                     + "has one winner and one loser.", "Add a condition about " + pov.variable() + " in `where`.",
                     c.span());
+        }
+    }
+
+    /** W110, once, at the first history function: history can't reach back past the dataset's first series. */
+    private void warnAboutHistory(TExpr where, TExpr measure, List<TExpr> keys) {
+        List<TExpr> calls = new ArrayList<>();
+        java.util.function.Consumer<TExpr> visit = e -> {
+            if (e instanceof TExpr.Call c && List.of("prev", "days_since", "series", "streak").contains(c.function())) {
+                calls.add(c);
+            }
+        };
+        TExpr.walk(where, visit);
+        TExpr.walk(measure, visit);
+        keys.forEach(k -> TExpr.walk(k, visit));
+        if (!calls.isEmpty()) {
+            warning("W110", "History starts at the start of the dataset, so a team's first series in it have short or "
+                    + "no history. Same-day series follow the dataset's tie-break order, which is the real start order "
+                    + "only where match times are known.", "Rows without enough history are excluded and counted.",
+                    calls.get(0).span());
         }
     }
 

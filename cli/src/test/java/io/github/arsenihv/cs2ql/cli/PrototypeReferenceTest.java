@@ -26,9 +26,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Milestone 3's done-criterion on the real prototype data: original example (a), Q01, gives 198/394 and Q02 gives
- * 708/904 from the CLI, and every runnable example agrees with its hand-written SQL. Queries needing data the
- * prototype lacks fail with E501.
+ * Milestones 3 and 4 on the real prototype data: original example (a), Q01, gives 198/394, Q02 gives 708/904 and
+ * original example (b), Q03, gives 74/466 from the CLI, and every runnable example agrees with its hand-written
+ * SQL. Queries needing data the prototype lacks fail with E501.
  *
  * <p>The prototype CSV can't be committed (bo3.gg data, research only), so this is skipped where it's missing,
  * such as in CI.
@@ -80,15 +80,25 @@ class PrototypeReferenceTest {
         assertEquals(904, q02.get("n").asInt());
     }
 
+    @Test
+    void originalExampleBReproducesTheReferenceNumber() throws Exception {
+        JsonNode q03 = cli(0, HandWrittenSql.examples().get("Q03")[0]).get("result");
+        assertEquals(74, q03.get("k").asInt());
+        assertEquals(466, q03.get("n").asInt());
+    }
+
     @TestFactory
     Stream<DynamicTest> runnableExamplesMatchTheirHandWrittenSql() throws Exception {
         Map<String, String[]> examples = HandWrittenSql.examples();
-        return Stream.of("Q01", "Q02", "Q06", "Q16", "Q20").map(id -> DynamicTest.dynamicTest(id, () -> {
+        // Q05, Q12, Q13 and Q14 run without `control strength`: every prototype series has both ranks.
+        return Stream.of("Q01", "Q02", "Q03", "Q04", "Q05", "Q06", "Q07", "Q08", "Q09", "Q10", "Q11", "Q12", "Q13",
+                "Q14", "Q15", "Q16", "Q20").map(id -> DynamicTest.dynamicTest(id, () -> {
             String[] ex = examples.get(id);
             try (Connection c = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
                     postgres.getPassword())) {
                 List<Map<String, String>> expected = HandWrittenSql.run(c, schema, ex[1], ex[2]);
-                Result actual = new QueryRunner(DifferentialTest.CLOCK).run(c, Dataset.load(c, schema), ex[0]);
+                Result actual = new QueryRunner(DifferentialTest.CLOCK).run(c, Dataset.load(c, schema),
+                        DifferentialTest.withoutControl(id, ex[0]));
                 assertTrue(actual.ok(), () -> actual.errors().toString());
                 long expectedN = expected.stream().mapToLong(r -> Long.parseLong(r.get("n"))).sum();
                 assertEquals(expectedN, actual.totals().n(), id);
@@ -104,7 +114,7 @@ class PrototypeReferenceTest {
     @Test
     void examplesNeedingDataThePrototypeLacksFailWithE501() throws Exception {
         Map<String, String[]> examples = HandWrittenSql.examples();
-        for (String id : List.of("Q17", "Q19")) {
+        for (String id : List.of("Q05", "Q17", "Q18", "Q19")) {
             JsonNode error = cli(1, examples.get(id)[0]).get("errors").get(0);
             assertEquals("E501", error.get("code").asString(), id);
         }

@@ -30,6 +30,12 @@ public final class TestCatalogs {
                 "elo", TEAMS, MAPS, List.of("S", "A", "B", "C"));
     }
 
+    /** Every capability, with Elo: for golden SQL of features no single real dataset has all of. */
+    public static SimpleCatalog full() {
+        return new SimpleCatalog("full_test", List.of("map_order", "rounds", "picks", "bans", "veto_order",
+                "unplayed_maps", "elo", "events", "tier", "lan"), "elo", TEAMS, MAPS, List.of("S", "A", "B", "C"));
+    }
+
     /** Like the prototype CSV: picks and rank strength, nothing else. */
     public static SimpleCatalog prototype() {
         return new SimpleCatalog("prototype_test", List.of("map_order", "picks"), "rank", TEAMS, MAPS, List.of());
