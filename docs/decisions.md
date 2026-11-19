@@ -248,3 +248,13 @@ Milestone 3 checks the whole language but plans only part of it. Roles, team fun
 - **Small-sample threshold:** warn below 30 (PLAN default); the verdict is still given.
 - **Verdict wording:** "consistent with the coin-flip baseline of 75.0%" at p ≥ 0.05, otherwise "higher (or lower) than ...; chance alone rarely gives a gap this large (p = ...)". Never causal.
 - **E901 is gone.** Shapes semantic analysis rules out now throw an internal error in the planner instead.
+
+## 2026-11-19: Verification (Milestone 6)
+- **Negative integer literals (a v1 language change).** `streak(t)` is negative for losing runs, but the grammar had no sign, so `streak(t) <= -2` was a syntax error. A property test found it. Integer literals now take an optional `-`; nothing that parsed before changes meaning. Rejected: a `losing_streak(t)` function, a second name for one idea.
+- **Property tests with jqwik and an independent evaluator**, the PLAN default. jqwik generates datasets and queries; a Java evaluator written from `docs/language.md` (not from the compiler) gives the expected rows, groups, exclusions and coin-flip baselines. Rejected: hand-made edge-case databases only; the differential tests already cover the 20 examples.
+- **Fixed property seeds in CI**, so a red build is reproducible. Other seeds are run by hand when the language changes (`docs/verification.md`).
+- **`team_series` is materialised** (V2): a view rebuilt in every history query cost 0.8 to 1 s each time. The view stays as `team_series_live`; the loader refreshes the materialised view, and `ingest migrate` upgrades loaded versions. One index, `(team_id, team_seq)`, which the history window reads in order; `(series_id, team_id)` was tried and no plan used it.
+- **JIT off per query** (`SET LOCAL jit = off`): it spent about 140 ms compiling in the largest plans and never paid back on 64k series.
+- **The bootstrap stays exact.** Profiling showed the cluster bootstrap is most of a query's time. The draw now computes the remainder with a precomputed inverse instead of a division, and the totals and groups run in parallel, each with its own seed. Every draw is identical to before (a property test compares it with the JDK's), so results didn't move. Rejected for now: multinomial resampling of identical clusters, which would be much faster but changes every bootstrap interval.
+- **Benchmarks are timed runs, not JMH.** Compile time is about 0.1 ms (p95 0.2 ms), three orders of magnitude below query time, so a JMH harness wouldn't change a decision. `./gradlew :cli:bench` warms up, then reports p50 and p95.
+- **W106 is documented but not implemented**, since no v1 dataset has a capability that covers only part of its range. The coverage test lists it as the one exception.

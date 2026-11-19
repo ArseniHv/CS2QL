@@ -171,7 +171,8 @@ final class AstBuilder {
     private Expr literal(LiteralContext ctx) {
         Span span = span(ctx);
         if (ctx.INTEGER() != null) {
-            return new Expr.IntLit(integer(ctx.INTEGER()), span);
+            int value = integer(ctx.INTEGER());
+            return new Expr.IntLit(ctx.MINUS() != null ? -value : value, span);
         }
         if (ctx.DATE() != null) {
             try {

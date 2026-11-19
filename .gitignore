@@ -36,3 +36,6 @@ __pycache__/
 Thumbs.db
 
 CLAUDE.md
+
+# jqwik keeps failed-try seeds here between runs
+.jqwik-database

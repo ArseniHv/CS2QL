@@ -36,7 +36,8 @@ public final class IngestMain {
     private static final String USAGE = """
             usage: ingest liquipedia [--offline] [--dry-run] [--examples] [--tune-elo]
                    ingest prototype [--csv PATH] [--dry-run]
-                   ingest crosscheck-kaggle [--csv PATH]""";
+                   ingest crosscheck-kaggle [--csv PATH]
+                   ingest migrate        (apply new Flyway migrations to every loaded dataset version)""";
 
     private IngestMain() {
     }
@@ -84,6 +85,11 @@ public final class IngestMain {
                 KaggleCrossCheck.print(KaggleCrossCheck.run(lp, kaggle.series()), kaggle, System.out);
                 return;
             }
+            case "migrate" -> {
+                migrateAll(env("CS2QL_DB_URL", "jdbc:postgresql://localhost:5432/cs2ql"), env("CS2QL_DB_USER", "cs2ql"),
+                        env("CS2QL_DB_PASSWORD", "cs2ql"));
+                return;
+            }
             default -> {
                 System.err.println(USAGE);
                 System.exit(2);
@@ -115,6 +121,24 @@ public final class IngestMain {
                 .forEach(e -> System.out.printf("  rejected: %-50s %7d%n", e.getKey(), e.getValue()));
         System.out.printf("events %d, teams %d, ratings %d%n", d.events().size(), d.teams().size(), d.strength().size());
         System.out.printf("coverage %s, schema %s%n", d.capabilities().get("coverage"), d.schemaName());
+    }
+
+    /** Every schema holding a dataset version gets the migrations it lacks (V2 materialises team_series). */
+    private static void migrateAll(String url, String user, String password) throws java.sql.SQLException {
+        List<String> schemas = new java.util.ArrayList<>();
+        try (java.sql.Connection c = java.sql.DriverManager.getConnection(url, user, password);
+             java.sql.Statement s = c.createStatement();
+             java.sql.ResultSet rs = s.executeQuery("""
+                     SELECT table_schema FROM information_schema.tables
+                     WHERE table_name = 'dataset_versions' ORDER BY table_schema""")) {
+            while (rs.next()) {
+                schemas.add(rs.getString(1));
+            }
+        }
+        for (String schema : schemas) {
+            System.out.println(schema + ": " + io.github.arsenihv.cs2ql.db.Migrations.migrate(url, user, password, schema)
+                    + " migrations applied");
+        }
     }
 
     private static String env(String name, String fallback) {

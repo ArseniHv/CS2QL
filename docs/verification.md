@@ -1,0 +1,103 @@
+# Verification
+
+How CS2QL checks that its numbers are right, what it measured, and what isn't covered. Every count here comes from a test run or the benchmark on 2026-11-19.
+
+## The checks
+
+| Check | What it compares | Where | In CI |
+|---|---|---|---|
+| Reference results | Ten numbers from the prototype CSV (`docs/reference-results.md`), through the Java loader and the compiler | `cli/PrototypeReferenceTest`, `ingest/ReferenceResultsTest` | No: they need the gitignored CSV, so run them locally |
+| Differential tests | All 20 examples, compiled, against their hand-written SQL in `docs/examples.md` on seeded synthetic data: every group, every exclusion reason, and the strength baselines of Q05, Q12, Q13 and Q14 | `cli/DifferentialTest` | Yes |
+| Property-based differential test | Generated datasets and generated queries against an independent Java evaluator (below) | `cli/PropertyTest` | Yes |
+| Golden SQL | The SQL text of 31 queries, so any change to the generator shows up as a diff to review | `core/sql/GoldenSqlTest` | Yes |
+| Semantic errors | Every documented error code; one query per error site in `Analyzer`, checking code, message and position | `core/check/AnalyzerTest`, `core/check/DiagnosticCoverageTest` | Yes |
+| Determinism | Canonical form and hash under layout, comments, keyword case and team aliases; byte-identical JSON across runs, bootstrap included | `core/check/CanonicalPropertyTest`, `cli/DifferentialTest` | Yes |
+| Statistics | Known values (R's `p.adjust`, the reference intervals) and properties of every interval and test | `stats/StatsTest`, `stats/StatsPropertyTest` | Yes |
+| Outside sources | Liquipedia against Kaggle: 4,874 of 4,964 complete series joined, map winners differ in 3 | `ingest crosscheck-kaggle`, `docs/ingest.md` | No: it needs the Kaggle CSV |
+
+## Property-based tests
+
+jqwik 1.10.2 generates the inputs; when a property fails it shrinks them to a small counterexample.
+
+**Compiler against an independent evaluator** (`cli/PropertyTest`). Each try generates a dataset of 1 to 45 series between 4 teams (random formats, map results, unplayed deciders listed or not, ratings with ties) and 1 to 4 queries from 10 families: map 1 winner, maps played, `count`, `avg`, `maps(t) ~ pattern`, `series(t, n) ~ pattern`, `streak(t)` above or below a threshold, `pov t = map[1].winner`, `pov t = stronger` and a named team, with optional format, date and score filters and `group by format`. Patterns are random strings from the pattern grammar. The dataset goes through the real loader into PostgreSQL 18 (Testcontainers), and the result of every query must equal what the evaluator gives:
+
+- n, k and the mean; every group; the total of excluded rows; the first and last date
+- the interval method (Wilson for one row per series, cluster bootstrap for `pov t = any`), and an interval that contains the rate
+- the coin-flip baseline, which the evaluator computes by enumerating every map sequence of the format, conditioned on the row's filters, with a role taken from results held fixed
+- W102, W103 and W107, exactly when their thresholds say
+
+The evaluator is written from `docs/language.md`, not from the compiler: history by date (each series gets its own day), patterns with `java.util.regex` instead of PostgreSQL's regex engine, and Kleene logic for `where`. CI runs 60 tries with a fixed seed. Seeds 7 and 99 were also run at 150 tries each, so 360 datasets and about 900 queries agreed. As a check that the test can fail, making the evaluator match patterns anywhere in the sequence fails it, and jqwik shrinks the failure to a single row.
+
+**Determinism** (`core/check/CanonicalPropertyTest`, 300 tries each). On generated valid queries, the canonical form is a fixed point, and extra spaces, newlines, tabs, comments, keyword case and team aliases (`vit`, `"Team Vitality"`) never change the canonical form or the hash.
+
+**Statistics** (`stats/StatsPropertyTest`). Wilson intervals stay in [0, 1], contain the rate, are symmetric in wins and losses, and narrow with more rows. Binomial p-values are probabilities, symmetric, and 1 at the mode. The Poisson-binomial path agrees with the binomial for equal rows, two independent ways to the same number. Benjamini-Hochberg never lowers a p-value, keeps their order, and ignores input order. The bootstrap is deterministic, and its interval lies between the most extreme cluster rates. The fast bounded draw (below) gives exactly the JDK's draws.
+
+### What the property tests found
+
+- **`streak(t) <= -2` was a syntax error.** The spec says `streak(t)` is negative for losing runs, but the grammar had no negative numbers. Integer literals now take a sign (`docs/decisions.md`).
+- **The evaluator was wrong once.** It counted tied-rating rows as excluded even when `where` had filtered them out. The compiler, like Q10's hand-written SQL, counts only rows that `where` keeps. The evaluator was fixed, not the compiler.
+
+## Coverage of semantic errors
+
+JaCoCo (`./gradlew :core:jacocoTestReport`, report in `core/build/reports/jacoco`) showed that 30 of the roughly 70 places where `Analyzer` reports an error had no test. `DiagnosticCoverageTest` now has one query for each: it must give exactly one error, with the expected code, a message from that site and a position inside the query. Now no error site is untested. Coverage of `core` without the generated parser: 90.0% of lines and 77.5% of branches; `Analyzer` alone 93.5% and 78.6%.
+
+`DiagnosticCoverageTest` also reads the code table in `docs/language.md` and fails if any documented code isn't checked by name in some test. The one exception is **W106** (a capability covering only part of the date range): it's documented, but nothing gives it, since no v1 dataset declares partial capabilities.
+
+## Performance
+
+Measured on 2026-11-19 on `lp_9ca9818f5795` (64,451 series, 126,338 played maps): AMD Ryzen 5 7535HS (6 cores, 12 threads), 15 GB RAM, Windows 11, PostgreSQL 18 in Docker 29.9.2, Java 21.0.8. Run it with
+
+```bash
+./gradlew :cli:bench --args="--runs 20 --explain build/plans"
+```
+
+`Bench` runs 18 queries: the 15 examples that work on Liquipedia data (Q03, Q07, Q08, Q09 and Q18 need picks) and three extra shapes. **Compile time** is parse, analysis, plan and SQL, timed 1,000 times per query after 300 warm-up rounds. **Query time** is `QueryRunner.run` end to end after 2 warm-up runs, 20 runs each: the counts query, the per-row query, the baseline model and the bootstrap. It doesn't include JVM start-up or connecting.
+
+| | p50 | p95 | max |
+|---|---:|---:|---:|
+| Compile, all 18 queries | 81 µs | 205 µs | |
+| Query, all 18 queries, before Milestone 6 (5 runs each) | 749 ms | 3,730 ms | 4,286 ms |
+| Query, all 18 queries, now (20 runs each) | 671 ms | 2,427 ms | 2,888 ms |
+
+| Query | n | p50 (ms) | p95 (ms) | SQL before (ms) | SQL now (ms) |
+|---|---:|---:|---:|---:|---:|
+| Q01 | 10,454 | 225 | 242 | 118 | 113 |
+| Q02 | 43,727 | 560 | 610 | 310 | 305 |
+| Q04 | 8,643 | 364 | 451 | 669 | 392 |
+| Q05 | 20,584 | 1,426 | 1,719 | 2,088 | 997 |
+| Q06 | 19 | 27 | 32 | 14 | 13 |
+| Q10 | 13,438 | 480 | 581 | 367 | 353 |
+| Q11 | 13,438 | 580 | 665 | 462 | 444 |
+| Q12 | 13,438 | 655 | 716 | 519 | 448 |
+| Q13 | 14,622 | 1,449 | 1,676 | 2,421 | 1,517 |
+| Q14 | 7,079 | 1,207 | 1,281 | 4,580 | 1,244 |
+| Q15 | 18,394 | 1,529 | 1,622 | 2,215 | 1,444 |
+| Q16 | 375 | 32 | 39 | 17 | 15 |
+| Q17 | 126,338 | 2,599 | 2,741 | 964 | 795 |
+| Q19 | 43,727 | 675 | 724 | 738 | 440 |
+| Q20 | 64,451 | 1,142 | 1,208 | 45 | 44 |
+| X1 `pov t = stronger`, `control strength` | 32,996 | 753 | 822 | 473 | 465 |
+| X2 `streak(t) <= -3`, by format | 13,431 | 1,086 | 1,174 | 1,880 | 1,141 |
+| X3 tier S/A LAN, by tier | 2,423 | 95 | 107 | 79 | 69 |
+
+"SQL" is the `Execution Time` of `EXPLAIN (ANALYZE, BUFFERS)` for the counts query plus the per-row query. Instrumentation makes it slower than the real run, so it's only for comparing plans.
+
+### What changed, and why
+
+1. **`team_series` is materialised** (migration V2). Every history query (`prev`, `series(t, n)`, `streak`) rebuilt the view: 128,902 correlated lookups for `map_seq`, then a sort for the window, 0.8 to 1 s each time, and twice in Q14. Now it's computed once when a version is loaded. Q14's SQL went from 4.6 s to 1.2 s.
+2. **One index, `team_series (team_id, team_seq)`.** The history window now reads it in order (`Index Scan using team_series_team_seq`, no sort) in Q05, Q13, Q14, Q15 and X2. An index on `(series_id, team_id)` was tried, and no plan used it, so it was dropped. No other index was added: the other plans scan `series` once because they read most of it, and `team_strength` lookups use its primary key.
+3. **JIT off** (`SET LOCAL jit = off`). In Q02, Q04 and Q19, PostgreSQL spent about 140 ms compiling the plan, more than it saved.
+4. **The bootstrap.** JFR profiling of Q17 put about 80% of the CPU samples in `ClusterBootstrap.interval`: 2,000 resamples over up to 64,451 series, for the totals and again for each group. The remainder in each draw now uses a precomputed inverse instead of a division (1.65 s to about 0.9 to 1.5 s for 64k clusters in isolation), and the totals and groups run in parallel. Each draw is the same as before, so no number changed. JSON from `main` and from this branch is identical, apart from `computed_at`, for five bootstrap queries on the full dataset.
+
+### Where the time goes now
+
+Q17 and Q20 spend under 0.8 s in SQL but 1 to 2.6 s in total. The rest is the cluster bootstrap over all 64k series. The next step, if the web app needs it, is to resample groups of identical clusters with multinomial counts. That's statistically the same bootstrap and much faster, but it changes every bootstrap interval, so it needs a decision. Second: `maps(t)` still uses a correlated subquery over `maps` (Q04, 0.4 s) where it could read `team_series.map_seq`. That would change the golden SQL.
+
+## Known limits
+
+- **The evaluator shares the spec with the compiler.** If `docs/language.md` is ambiguous, both can agree on the wrong reading. The hand-written SQL and the reference results are the other checks.
+- **Generated data is simpler than real data:** four teams, no rounds, no picks or vetoes, one event, one series per day. Veto fields, rounds, maps grain and `control strength` baselines are covered by the differential tests, not the property tests.
+- **Same-day ordering isn't tested by properties,** since generated series each get their own day. Real data breaks ties by start time and source order (`CLAUDE.md` gotchas).
+- **Strength baselines** are checked against hand-written SQL on synthetic data, not by an independent model, and they inherit the independent-maps gap (W111).
+- **Reference and Kaggle checks need local files**, so CI doesn't run them.
+- **Benchmarks are from one laptop** with a warm database cache and one user at a time. Concurrent load is untested.

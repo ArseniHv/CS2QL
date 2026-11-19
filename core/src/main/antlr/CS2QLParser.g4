@@ -64,7 +64,7 @@ vetoRef : VETO LBRACK INTEGER RBRACK ;
 call : ident LPAREN (expr (COMMA expr)*)? RPAREN (DOT ident)? ;
 set  : LBRACE value (COMMA value)* RBRACE ;
 
-literal : INTEGER | DATE | SCORE | STRING | TRUE | FALSE ;
+literal : MINUS? INTEGER | DATE | SCORE | STRING | TRUE | FALSE ;
 
 // Keywords that are also field, function or value names: maps(t), series.winner, map[1].picker, format = bo3.
 ident : NAME | SERIES | MAPS | BO1 | BO3 | BO5 | WINNER | LOSER | STRONGER | WEAKER | PICKER ;

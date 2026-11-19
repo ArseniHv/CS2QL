@@ -109,10 +109,16 @@ The text and JSON both report exclusions, and W105 says so. `core/src/test/resou
 | `QueryParserTest` | core | All 20 examples and 13 must-fail queries parse; positions; syntax errors |
 | `AnalyzerTest` | core | G01 to G13 give their codes with no extra errors; guards, names, types, capabilities, warnings |
 | `CanonicalTest` | core | Layout, case, comments and aliases don't change the hash |
-| `PlannerTest` | core | Every example plans; only `control strength` gives E901. W110, bound patterns, one history join per team |
+| `PlannerTest` | core | Every example plans (E901 is gone since Milestone 5). W110, bound patterns, one history join per team |
 | `GoldenSqlTest` | core | Generated SQL for the 16 examples without `control strength` and 11 extra cases (X05 to X08 are Q05, Q12, Q13 and Q14 without it). Accept changes with `./gradlew :core:test -PupdateGolden=true`, then review the diff |
 | `DifferentialTest` | cli | All 20 examples, compiled and run, match their hand-written SQL on a seeded synthetic dataset, group by group and exclusion reason by reason (Testcontainers, runs in CI). Q05, Q12, Q13 and Q14 run without `control strength`, since every synthetic team is rated. Also the JSON contract, determinism and exit codes |
+| `DiagnosticCoverageTest` | core | One query per error site in `Analyzer` (code, message, position), and every code in the `docs/language.md` table is tested somewhere |
+| `CanonicalPropertyTest` | core | jqwik: the canonical form is a fixed point, and layout, comments, case and aliases never change the hash |
+| `StatsPropertyTest` | stats | jqwik: interval, p-value, Benjamini-Hochberg and bootstrap properties; the fast bounded draw equals the JDK's |
+| `PropertyTest` | cli | jqwik: generated datasets and queries, run through the loader and PostgreSQL, against an independent evaluator (`docs/verification.md`) |
 | `PrototypeReferenceTest` | cli | Q01 gives 198/394, Q02 708/904 and Q03 74/466 from the CLI on the prototype, and 17 examples match their hand-written SQL there; Q05 (Elo), Q17, Q18 and Q19 give E501. Local only, since the CSV can't be committed |
+
+Benchmarks and query plans: `./gradlew :cli:bench --args="--explain build/plans"` (`docs/verification.md`).
 
 ## Statistics (Milestone 5)
 
