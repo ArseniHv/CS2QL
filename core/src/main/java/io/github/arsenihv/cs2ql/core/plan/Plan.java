@@ -16,8 +16,8 @@ import java.util.List;
  * the data are excluded and counted by reason: {@code whereGaps} and {@code measureGaps} name the columns that can
  * be missing.
  */
-public record Plan(Grain.Kind grain, Format format, List<Integer> mapJoins, boolean events, List<Column> columns,
-                   PExpr where, List<Column> whereGaps, MeasureKind measureKind, PExpr measure,
+public record Plan(Grain.Kind grain, Format format, List<Integer> mapJoins, List<String> joins, boolean events,
+                   History history, List<String> filters, Column role, List<Column> columns, PExpr where, List<Column> whereGaps, MeasureKind measureKind, PExpr measure,
                    List<Column> measureGaps, List<Key> keys, List<Param> params) {
 
     /**
@@ -26,6 +26,18 @@ public record Plan(Grain.Kind grain, Format format, List<Integer> mapJoins, bool
      * otherwise null.
      */
     public record Column(String name, String sql, String gap) {
+    }
+
+    /**
+     * Team history, computed over the {@code team_series} view in every format and joined once per team expression.
+     * {@code members} are columns of the {@code history} CTE such as {@code prev_won} or {@code streak};
+     * {@code windows} are the sizes n of {@code series(t, n)}. Each join reads {@code history} as {@code alias} for
+     * the team {@code teamSql}.
+     */
+    public record History(boolean streak, List<String> members, List<Integer> windows, List<HistoryJoin> joins) {
+    }
+
+    public record HistoryJoin(String alias, String teamSql) {
     }
 
     /**
@@ -74,6 +86,18 @@ public record Plan(Grain.Kind grain, Format format, List<Integer> mapJoins, bool
         }
 
         record Not(PExpr inner) implements PExpr {
+        }
+
+        /** {@code left = ANY(array)}: membership in a set column such as {@code picks(t)}. */
+        record AnyOf(PExpr left, PExpr array) implements PExpr {
+        }
+
+        /** An array value, {@code ARRAY[...]::type[]}, for comparing sets. */
+        record Array(List<PExpr> items, String type) implements PExpr {
+        }
+
+        /** Two sets with the same members: {@code a @> b AND a <@ b}. */
+        record SameSet(PExpr left, PExpr right) implements PExpr {
         }
     }
 }

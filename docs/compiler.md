@@ -57,24 +57,32 @@ A bare name is the `pov` variable, then a field or keyword, then a value of the 
 
 Unknown teams get up to three "did you mean" suggestions. An alias shared by several teams is an error that lists them, never a guess. An unknown short lower-case name such as `t` is E104 (not bound), not E102.
 
-### What Milestone 3 runs
-Every query in the language parses and gets full semantic analysis, so all of the errors in `docs/examples.md` (G01 to G13) are reported. Planning and SQL cover filters, `rate`, `count`, `avg`, one or two group keys, `map[n]` fields, `teams`, scores, sets and both grains.
+### What runs
+Every query in the language parses and gets full semantic analysis, so all of the errors in `docs/examples.md` (G01 to G13) are reported. Planning and SQL cover filters, `rate`, `count`, `avg`, one or two group keys, `map[n]` fields, `teams`, scores, sets, both grains, every `pov` role, every team function, patterns, history and `veto[k]` (Milestone 4).
 
-These stop at planning with **E901**, a temporary code:
-- `pov` roles and team functions (`maps(t)`, `prev(t)`, `streak(t)` and the rest), patterns and `veto[k]`: Milestone 4.
-- `control strength`: Milestone 5.
+Only `control strength` stops at planning, with **E901**, a temporary code, until Milestone 5.
 
 ### SQL shape
 One CTE per stage, named after the stage:
 
 | Stage | What it holds |
 |---|---|
-| `base` | One row per series or played map, with only the columns the query uses, and joins only for the maps and events it uses |
+| `runs`, `streaks` | Only for `streak(t)`: gaps-and-islands over `team_series` |
+| `history` | Only for history functions: each team's earlier series, from window functions over `team_series` in every format |
+| `base` | One row per series or played map (two with `pov t = any`), with only the columns the query uses, and joins only for the maps, events, ratings and history it uses |
 | `filtered` | The `where` clause |
 | `measured` | The measure, computed group keys, and an `excluded` reason |
 | Final `SELECT` | `k`, `n`, `mean`, a count per exclusion reason, and the date range |
 
-User values are bind parameters, and the same value reuses its number. Formats and `true`/`false` are written into the SQL.
+User values are bind parameters, and the same value reuses its number. Formats, veto actions, `true`/`false`, map and veto indexes and history window sizes are written into the SQL.
+
+**Roles.** `pov t = role` becomes a lateral join in `base`: `CROSS JOIN LATERAL (VALUES (s.team_a_id), (s.team_b_id)) AS pov(t)` for `any`, and `VALUES (<team>)` for every other role, so team functions read the team as `pov.t`. `stronger` and `weaker` compare the two `team_strength` ratings; a team role adds `$n IN (s.team_a_id, s.team_b_id)`. A role the data can leave undefined (unknown picker, tied or missing ratings) is excluded and counted first, whatever else the row has.
+
+**Team functions.** Each is one `base` column, named after the function and its team (`maps_t`, `opponent_t`, `elo_opponent_t`). A function of a team that isn't in the series is missing, never guessed: `opponent(t)` is `CASE t WHEN team_a THEN team_b WHEN team_b THEN team_a END`. `score(t)` and `prev(t).score` are ordered pairs, so `score(t) = 1-2` binds 1 then 2. `picks(t)` and `bans(t)` are arrays: `Mirage in picks(t)` is `$1 = ANY(picks_t)`, and set equality is `a @> b AND b @> a`.
+
+**Patterns.** The compiler's pattern grammar accepts only `W L . | ( ) * + ? {m,n}`, so the pattern is bound as `^(pattern)$` and matched with `~`. It's never written into the SQL.
+
+**History.** `history` has one row per team and series, with `lag(...) OVER w` for `prev(t)` and `days_since`, and `string_agg(...)` and `count(*)` over a frame of the n preceding series for `series(t, n)`. `base` joins it once per team expression (`h1`, `h2`). A row with no previous series, or fewer than n, is excluded and counted. `streak(t)` is the signed length of the run before this series, by gaps-and-islands: within a run of equal results, `team_seq` minus the position among equal results is constant.
 
 Missing data is never dropped silently:
 - **`where`:** a row whose `where` result is unknown because a value is missing (SQL's NULL, such as an event without a LAN flag) is excluded and counted under that value's reason.
@@ -83,12 +91,12 @@ Missing data is never dropped silently:
 
 The text and JSON both report exclusions, and W105 says so. `core/src/test/resources/golden/` has the generated SQL for each example.
 
-## Results in Milestone 3
+## Results
 `n`, `k`, `rate`, `mean`, groups, exclusions, warnings, the date range, the canonical form and hash, the SQL and the permalink. `ci` and `baseline` stay `null` until Milestone 5.
 
 | Warning | When |
 |---|---|
-| W101, W109 | At compile time |
+| W101, W109, W110 | At compile time |
 | W102 | Fewer than 30 rows |
 | W103 | A group has fewer than 30 rows |
 | W105 | Rows were excluded |
@@ -101,6 +109,7 @@ The text and JSON both report exclusions, and W105 says so. `core/src/test/resou
 | `QueryParserTest` | core | All 20 examples and 13 must-fail queries parse; positions; syntax errors |
 | `AnalyzerTest` | core | G01 to G13 give their codes with no extra errors; guards, names, types, capabilities, warnings |
 | `CanonicalTest` | core | Layout, case, comments and aliases don't change the hash |
-| `GoldenSqlTest` | core | Generated SQL for 7 examples and 4 extra cases. Accept changes with `gradlew.bat :core:test -PupdateGolden=true`, then review the diff |
-| `DifferentialTest` | cli | Q01, Q02, Q06, Q16, Q17, Q19 and Q20, compiled and run, match their hand-written SQL on a seeded synthetic dataset (Testcontainers, runs in CI). Also the JSON contract, determinism and exit codes |
-| `PrototypeReferenceTest` | cli | Q01 gives 198/394 and Q02 708/904 from the CLI on the prototype; Q17 and Q19 give E501. Local only, since the CSV can't be committed |
+| `PlannerTest` | core | Every example plans; only `control strength` gives E901. W110, bound patterns, one history join per team |
+| `GoldenSqlTest` | core | Generated SQL for the 16 examples without `control strength` and 11 extra cases (X05 to X08 are Q05, Q12, Q13 and Q14 without it). Accept changes with `./gradlew :core:test -PupdateGolden=true`, then review the diff |
+| `DifferentialTest` | cli | All 20 examples, compiled and run, match their hand-written SQL on a seeded synthetic dataset, group by group and exclusion reason by reason (Testcontainers, runs in CI). Q05, Q12, Q13 and Q14 run without `control strength`, since every synthetic team is rated. Also the JSON contract, determinism and exit codes |
+| `PrototypeReferenceTest` | cli | Q01 gives 198/394, Q02 708/904 and Q03 74/466 from the CLI on the prototype, and 17 examples match their hand-written SQL there; Q05 (Elo), Q17, Q18 and Q19 give E501. Local only, since the CSV can't be committed |

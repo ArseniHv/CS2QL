@@ -27,21 +27,32 @@ import org.junit.jupiter.api.TestFactory;
  */
 class GoldenSqlTest {
 
-    /** Examples that need no roles, patterns, history or strength (PLAN.md, Milestone 3). */
-    static final List<String> EXAMPLES = List.of("Q01", "Q02", "Q06", "Q16", "Q17", "Q19", "Q20");
+    /**
+     * Examples without {@code control strength}, which arrives in Milestone 5. Q05, Q12, Q13 and Q14 appear in
+     * {@code EXTRA} without it.
+     */
+    static final List<String> EXAMPLES = List.of("Q01", "Q02", "Q03", "Q04", "Q06", "Q07", "Q08", "Q09", "Q10", "Q11",
+            "Q15", "Q16", "Q17", "Q18", "Q19", "Q20");
 
     /** Extra cases: exclusions in where and measure, a computed group key, sets, text and ranges. */
-    static final Map<String, String> EXTRA = Map.of(
-            "X01_where_gap", "series bo3 where lan and tier in {S, A} measure winner = map[1].winner",
-            "X02_computed_key", "series bo3 where score = 2-1 measure map[3].winner = winner group by map[1].winner = map[2].winner, lan",
-            "X03_text_and_ranges", "maps bo3 where event contains \"Major\" and date between 2025-01-01 and 2025-12-31 and not decider measure avg margin",
-            "X04_score_set", "series bo5 where score in {3-1, 3-2} and not Vitality in teams measure map[4].loser = loser");
+    static final Map<String, String> EXTRA = Map.ofEntries(
+            Map.entry("X01_where_gap", "series bo3 where lan and tier in {S, A} measure winner = map[1].winner"),
+            Map.entry("X02_computed_key", "series bo3 where score = 2-1 measure map[3].winner = winner group by map[1].winner = map[2].winner, lan"),
+            Map.entry("X03_text_and_ranges", "maps bo3 where event contains \"Major\" and date between 2025-01-01 and 2025-12-31 and not decider measure avg margin"),
+            Map.entry("X04_score_set", "series bo5 where score in {3-1, 3-2} and not Vitality in teams measure map[4].loser = loser"),
+            Map.entry("X05_q05_history", "series bo3\npov t = any\nwhere prev(t).lost and days_since(prev(t)) <= 3\nmeasure winner = t"),
+            Map.entry("X06_q12_map_role", "series bo3\npov t = map[2].winner\nwhere score = 2-1\nmeasure map[3].winner = t"),
+            Map.entry("X07_q13_streak", "series\npov t = any\nwhere streak(t) >= 3\nmeasure winner = t"),
+            Map.entry("X08_q14_prev_maps", "series\npov t = any\nwhere prev(t).maps ~ \"LWW\"\nmeasure winner = t"),
+            Map.entry("X09_team_role_functions", "series bo3\npov t = Vitality\nwhere score(t) = 1-2 and opponent(t) != Spirit and elo(t) > elo(opponent(t))\nmeasure Mirage in picks(t)\ngroup by prev(t).score"),
+            Map.entry("X10_veto_and_sets", "series bo3\nwhere veto[1].action = ban and veto[1].team = winner\nmeasure bans(winner) = {Nuke, Train}\ngroup by first_ban(loser)"),
+            Map.entry("X11_maps_grain_roles", "maps bo3\npov t = weaker\nwhere not decider\nmeasure avg rounds(t)\ngroup by picker = t"));
 
     private static final Path DIR = ExamplesFile.ROOT.resolve("core/src/test/resources/golden");
     private static final boolean UPDATE = Boolean.parseBoolean(System.getProperty("cs2ql.updateGolden", "false"));
 
     static String render(String id, String query) {
-        Compiler.Compilation c = Compiler.compile(query, TestCatalogs.liquipedia());
+        Compiler.Compilation c = Compiler.compile(query, TestCatalogs.full());
         assertTrue(c.ok(), () -> id + " -> " + c.errors());
         String params = c.sql().params().isEmpty() ? "none" : java.util.stream.IntStream.range(0, c.sql().params().size())
                 .mapToObj(i -> {
@@ -59,6 +70,7 @@ class GoldenSqlTest {
         Map<String, String> queries = ExamplesFile.queries();
         List<String[]> cases = new ArrayList<>();
         for (String id : EXAMPLES) {
+            assertTrue(queries.containsKey(id), id);
             cases.add(new String[] {id, queries.get(id)});
         }
         EXTRA.entrySet().stream().sorted(Map.Entry.comparingByKey())

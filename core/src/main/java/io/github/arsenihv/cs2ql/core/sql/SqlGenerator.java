@@ -18,7 +18,10 @@ import java.util.stream.Collectors;
 /**
  * Logical plan to PostgreSQL. One CTE per stage, named after the stage, so "Show SQL" reads top to bottom:
  * <ul>
- *   <li>{@code base}: one row per series (or played map), with every value the query uses;</li>
+ *   <li>{@code history} (with {@code runs} and {@code streaks} for {@code streak(t)}): each team's earlier
+ *   series, from window functions over {@code team_series} in every format;</li>
+ *   <li>{@code base}: one row per series (or played map), or per team with {@code pov t = any}, with every value
+ *   the query uses;</li>
  *   <li>{@code filtered}: the {@code where} clause;</li>
  *   <li>{@code measured}: the measure, computed keys, and the exclusion reason of rows whose data is missing;</li>
  *   <li>the final {@code SELECT}: counts per group.</li>
@@ -42,12 +45,16 @@ public final class SqlGenerator {
 
     public static CompiledSql generate(Plan plan) {
         boolean maps = plan.grain() == Grain.Kind.MAPS;
-        boolean whereGaps = !plan.whereGaps().isEmpty();
-        boolean excluding = whereGaps || !plan.measureGaps().isEmpty();
+        boolean roleGap = plan.role() != null && plan.role().gap() != null;
+        boolean whereGaps = !plan.whereGaps().isEmpty() || roleGap && plan.where() != null;
+        boolean excluding = whereGaps || roleGap || !plan.measureGaps().isEmpty();
         boolean computedKeys = plan.keys().stream().anyMatch(k -> k.expr() != null);
         boolean measured = plan.measureKind() != MeasureKind.COUNT || excluding || computedKeys;
 
         List<String> ctes = new ArrayList<>();
+        if (plan.history() != null) {
+            history(plan.history(), ctes);
+        }
         ctes.add("base AS (\n" + INDENT + "SELECT " + plan.columns().stream().map(SqlGenerator::select)
                 .collect(Collectors.joining(LIST)) + "\n" + from(plan, maps) + "\n)");
         String source = "base";
@@ -77,6 +84,11 @@ public final class SqlGenerator {
             }
             if (excluding) {
                 List<String> whens = new ArrayList<>();
+                if (roleGap) {
+                    Column r = plan.role();
+                    whens.add("WHEN " + r.name() + " IS NULL THEN '" + r.gap() + "'");
+                    reasons.putIfAbsent(r.gap(), exclusionColumn(r.gap()));
+                }
                 for (Column c : plan.whereGaps()) {
                     whens.add("WHEN kept IS NULL AND " + c.name() + " IS NULL THEN '" + c.gap() + "'");
                     reasons.putIfAbsent(c.gap(), exclusionColumn(c.gap()));
@@ -148,16 +160,69 @@ public final class SqlGenerator {
             lines.add("JOIN maps m" + n + " ON m" + n + ".series_id = s.id AND m" + n + ".number = " + n + " AND m" + n
                     + ".played");
         }
+        lines.addAll(plan.joins());
         if (plan.events()) {
             lines.add("LEFT JOIN events e ON e.id = s.event_id");
+        }
+        if (plan.history() != null) {
+            for (Plan.HistoryJoin j : plan.history().joins()) {
+                lines.add("LEFT JOIN history " + j.alias() + " ON " + j.alias() + ".series_id = s.id AND " + j.alias()
+                        + ".team_id = " + j.teamSql());
+            }
         }
         if (plan.format() != null) {
             where.add("s.format = '" + plan.format().word() + "'");
         }
+        where.addAll(plan.filters());
         if (!where.isEmpty()) {
             lines.add("WHERE " + String.join(" AND ", where));
         }
         return lines.stream().map(l -> INDENT + l).collect(Collectors.joining("\n"));
+    }
+
+    /**
+     * Each team's history before each series, in every format: {@code lag} over the team's series for
+     * {@code prev(t)}, a frame of the n preceding series for {@code series(t, n)}, and gaps-and-islands for
+     * {@code streak(t)}: within a run of equal results, {@code team_seq} minus the position among equal results
+     * is constant.
+     */
+    private static void history(Plan.History h, List<String> ctes) {
+        String source = "team_series";
+        if (h.streak()) {
+            ctes.add(String.join("\n",
+                    "runs AS (",
+                    INDENT + "SELECT ts.*,",
+                    INDENT + "       ts.team_seq - row_number() OVER (PARTITION BY ts.team_id, ts.won ORDER BY ts.team_seq)"
+                            + " AS run_id",
+                    INDENT + "FROM team_series ts",
+                    ")"));
+            ctes.add(String.join("\n",
+                    "streaks AS (",
+                    INDENT + "SELECT r.*,",
+                    INDENT + "       CASE WHEN r.won THEN 1 ELSE -1 END",
+                    INDENT + "         * row_number() OVER (PARTITION BY r.team_id, r.won, r.run_id ORDER BY r.team_seq)"
+                            + " AS streak_after",
+                    INDENT + "FROM runs r",
+                    ")"));
+            source = "streaks";
+        }
+        List<String> items = new ArrayList<>(List.of("ts.series_id", "ts.team_id"));
+        for (String m : h.members()) {
+            items.add(m.equals("streak") ? "coalesce(lag(ts.streak_after) OVER w, 0) AS streak"
+                    : "lag(ts." + m.substring("prev_".length()) + ") OVER w AS " + m);
+        }
+        List<String> windows = new ArrayList<>(List.of("w AS (PARTITION BY ts.team_id ORDER BY ts.team_seq)"));
+        for (int n : h.windows()) {
+            items.add("string_agg(CASE WHEN ts.won THEN 'W' ELSE 'L' END, '') OVER last_" + n + " AS last_" + n);
+            items.add("count(*) OVER last_" + n + " AS last_" + n + "_len");
+            windows.add("last_" + n + " AS (w ROWS BETWEEN " + n + " PRECEDING AND 1 PRECEDING)");
+        }
+        ctes.add(String.join("\n",
+                "history AS (",
+                INDENT + "SELECT " + String.join(LIST, items),
+                INDENT + "FROM " + source + " ts",
+                INDENT + "WINDOW " + String.join(",\n" + INDENT + "       ", windows),
+                ")"));
     }
 
     /** "no LAN flag" counts in column {@code excluded_no_lan_flag}. */
@@ -182,7 +247,12 @@ public final class SqlGenerator {
             case PExpr.Logic l -> l.terms().stream().map(t -> render(t, l.and() ? AND : NOT))
                     .collect(Collectors.joining(l.and() ? " AND " : " OR "));
             case PExpr.Not n -> "NOT " + render(n.inner(), NOT);
-            };
+            case PExpr.AnyOf a -> render(a.left(), ATOM) + " = ANY(" + render(a.array(), OR) + ")";
+            case PExpr.Array a -> "ARRAY[" + a.items().stream().map(x -> render(x, OR))
+                    .collect(Collectors.joining(", ")) + "]::" + a.type() + "[]";
+            case PExpr.SameSet s -> render(s.left(), ATOM) + " @> " + render(s.right(), ATOM) + " AND "
+                    + render(s.right(), ATOM) + " @> " + render(s.left(), ATOM);
+        };
         return precedence(e) < context ? "(" + text + ")" : text;
     }
 
@@ -194,6 +264,8 @@ public final class SqlGenerator {
             case PExpr.InList i -> CMP;
             case PExpr.Between b -> CMP;
             case PExpr.Contains c -> CMP;
+            case PExpr.AnyOf a -> CMP;
+            case PExpr.SameSet s -> AND;
             default -> ATOM;
         };
     }

@@ -5,9 +5,11 @@ import io.github.arsenihv.cs2ql.core.Format;
 import io.github.arsenihv.cs2ql.core.Span;
 import io.github.arsenihv.cs2ql.core.ast.Expr.CompareOp;
 import io.github.arsenihv.cs2ql.core.ast.Query.Grain;
+import io.github.arsenihv.cs2ql.core.ast.Role;
 import io.github.arsenihv.cs2ql.core.check.CheckedQuery;
 import io.github.arsenihv.cs2ql.core.check.Field;
 import io.github.arsenihv.cs2ql.core.check.TExpr;
+import io.github.arsenihv.cs2ql.core.check.Type;
 import io.github.arsenihv.cs2ql.core.check.Values.Score;
 import io.github.arsenihv.cs2ql.core.check.Values.TeamRef;
 import io.github.arsenihv.cs2ql.core.plan.Plan.Column;
@@ -18,13 +20,19 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Checked query to logical plan. Milestone 3 plans filters, rates, counts, averages, group keys and
- * {@code map[n]} fields. Roles, patterns, history, team functions, vetoes and {@code control strength} pass
- * semantic analysis but stop here with E901 until Milestones 4 and 5 add them.
+ * Checked query to logical plan: filters, rates, counts, averages, group keys, {@code map[n]} fields, {@code pov}
+ * roles, team functions, patterns, history and {@code veto[k]}. Only {@code control strength} passes semantic
+ * analysis but stops here with E901, until Milestone 5 adds it.
+ *
+ * <p>The role is bound in the scan as a lateral join, {@code pov(t)}, that gives two rows per series for
+ * {@code any} and one otherwise. Team functions then read the team as {@code pov.t}. History functions join a
+ * {@code history} CTE, computed with window functions over every format, once per team expression.
  */
 public final class Planner {
 
@@ -32,13 +40,26 @@ public final class Planner {
     public record Result(Plan plan, List<Diagnostic> errors) {
     }
 
+    private static final String NO_PREVIOUS = "no previous series";
+
+    /** Names the generated SQL uses itself, so a pov variable with one of them gets a prefix. */
+    private static final Set<String> INTERNAL = Set.of("series_id", "date", "k", "n", "mean", "kept", "measure",
+            "excluded", "first_date", "last_date", "key1", "key2", "s", "m", "e", "pov", "x", "v", "r", "ra", "rb");
+
     private final CheckedQuery query;
     private final Map<String, Column> columns = new LinkedHashMap<>();
     private final TreeSet<Integer> mapJoins = new TreeSet<>();
+    private final List<String> joins = new ArrayList<>();
+    private final List<String> filters = new ArrayList<>();
+    private final TreeSet<String> historyMembers = new TreeSet<>();
+    private final TreeSet<Integer> historyWindows = new TreeSet<>();
+    private final Map<String, Plan.HistoryJoin> historyJoins = new LinkedHashMap<>();
     private final List<Param> params = new ArrayList<>();
     private final Map<String, Integer> paramNumbers = new LinkedHashMap<>();
     private final List<Diagnostic> errors = new ArrayList<>();
     private boolean events;
+    private boolean streak;
+    private Column role;
 
     private Planner(CheckedQuery query) {
         this.query = query;
@@ -49,26 +70,28 @@ public final class Planner {
     }
 
     private Result run() {
-        if (query.pov() != null) {
-            unsupported("`pov` roles", query.pov().role().span(), "Milestone 4");
-        }
         if (query.controlStrength()) {
             unsupported("`control strength`", null, "Milestone 5");
         }
         boolean maps = query.grain() == Grain.Kind.MAPS;
         column(new Column("series_id", maps ? "m.series_id" : "s.id", null));
         column(new Column("date", "s.played_on", null));
+        if (query.pov() != null) {
+            role(query.pov());
+        }
 
         PExpr where = query.where() == null ? null : expr(query.where());
-        List<Column> whereGaps = gaps(where);
+        List<Column> whereGaps = withoutRole(gaps(where));
         PExpr measure = query.measure() == null ? null : expr(query.measure());
-        List<Column> measureGaps = gaps(measure);
+        List<Column> measureGaps = withoutRole(gaps(measure));
 
         List<Key> keys = new ArrayList<>();
         int alias = 0;
         for (CheckedQuery.Key k : query.keys()) {
             if (k.expr() instanceof TExpr.FieldRef f) {
                 keys.add(new Key(k.label(), f.type(), fieldColumns(f), null, null));
+            } else if (k.expr() instanceof TExpr.Call c && isScoreCall(c)) {
+                keys.add(new Key(k.label(), c.type(), scoreCallColumns(c), null, null));
             } else {
                 alias++;
                 keys.add(new Key(k.label(), k.expr().type(), List.of(), expr(k.expr()), "key" + alias));
@@ -77,9 +100,11 @@ public final class Planner {
         if (!errors.isEmpty()) {
             return new Result(null, List.copyOf(errors));
         }
-        Plan plan = new Plan(query.grain(), query.format(), List.copyOf(mapJoins), events,
-                List.copyOf(columns.values()), where, whereGaps, query.measureKind(), measure, measureGaps,
-                List.copyOf(keys), List.copyOf(params));
+        Plan.History history = historyJoins.isEmpty() ? null : new Plan.History(streak, List.copyOf(historyMembers),
+                List.copyOf(historyWindows), List.copyOf(historyJoins.values()));
+        Plan plan = new Plan(query.grain(), query.format(), List.copyOf(mapJoins), List.copyOf(joins), events,
+                history, List.copyOf(filters), role, List.copyOf(columns.values()), where, whereGaps,
+                query.measureKind(), measure, measureGaps, List.copyOf(keys), List.copyOf(params));
         return new Result(plan, List.of());
     }
 
@@ -102,11 +127,17 @@ public final class Planner {
             case TExpr.And a -> new PExpr.Logic(true, a.terms().stream().map(this::expr).toList());
             case TExpr.Or o -> new PExpr.Logic(false, o.terms().stream().map(this::expr).toList());
             case TExpr.Not n -> new PExpr.Not(expr(n.inner()));
-            case TExpr.Var v -> unsupported("`pov` variables", v.span(), "Milestone 4");
-            case TExpr.Call c -> unsupported("`" + c.function() + "(...)`", c.span(), "Milestone 4");
-            case TExpr.Match m -> unsupported("Patterns (`~`)", m.span(), "Milestone 4");
-            case TExpr.Veto v -> unsupported("`veto[k]`", v.span(), "Milestone 4");
-            case TExpr.SetLit s -> unsupported("A set here", s.span(), "a later milestone");
+            case TExpr.Var v -> new PExpr.Col(role);
+            case TExpr.Call c -> {
+                if (isScoreCall(c)) {
+                    yield unsupported("A score on its own", c.span(), "a later milestone");
+                }
+                yield new PExpr.Col(call(c));
+            }
+            // The pattern passed the pattern grammar (E204), so it's safe to bind. Anchoring makes it match whole.
+            case TExpr.Match m -> new PExpr.Cmp("~", expr(m.left()), arg("TEXT", "^(" + m.pattern() + ")$"));
+            case TExpr.Veto v -> new PExpr.Col(veto(v));
+            case TExpr.SetLit s -> setValue(s);
             case TExpr.Invalid i -> throw new IllegalStateException("Planning an expression with errors at " + i.span());
         };
     }
@@ -118,6 +149,7 @@ public final class Planner {
             case TEAM -> arg("TEAM", ((TeamRef) l.value()).id());
             case MAP, TIER, TEXT -> arg("TEXT", l.value());
             case FORMAT -> new PExpr.Inline("'" + ((Format) l.value()).word() + "'");
+            case ACTION -> new PExpr.Inline("'" + l.value() + "'");
             case BOOL -> new PExpr.Inline(l.value().toString());
             default -> unsupported("A " + l.type().describe() + " value here", l.span(), "a later milestone");
         };
@@ -126,26 +158,30 @@ public final class Planner {
     private PExpr compare(TExpr.Compare c) {
         TExpr left = c.left();
         TExpr right = c.right();
-        if (right instanceof TExpr.FieldRef rf && (rf.field() == Field.SCORE || rf.field() == Field.TEAMS)) {
+        if (right instanceof TExpr.FieldRef rf && (rf.field() == Field.SCORE || rf.field() == Field.TEAMS)
+                || right instanceof TExpr.Call rc && isScoreCall(rc)) {
             left = c.right();
             right = c.left();
         }
-        if (left instanceof TExpr.FieldRef f && f.field() == Field.SCORE) {
-            if (!(right instanceof TExpr.Lit lit && lit.value() instanceof Score s)) {
-                return unsupported("Comparing two scores", c.span(), "a later milestone");
+        if (left.type().kind() == Type.Kind.SCORE && !(left instanceof TExpr.Lit)) {
+            boolean ordered = left instanceof TExpr.Call;
+            PExpr same = new PExpr.Cmp("=", new PExpr.Row(scoreValue(left, ordered)),
+                    new PExpr.Row(scoreValue(right, ordered)));
+            if (right instanceof TExpr.Lit) {
+                List<PExpr> l = scoreValue(left, ordered);
+                List<PExpr> r = scoreValue(right, ordered);
+                same = new PExpr.Logic(true, List.of(new PExpr.Cmp("=", l.get(0), r.get(0)),
+                        new PExpr.Cmp("=", l.get(1), r.get(1))));
             }
-            PExpr same = scoreEquals(f, s);
             return c.op() == CompareOp.EQ ? same : new PExpr.Not(same);
         }
-        if (left instanceof TExpr.FieldRef f && f.field() == Field.TEAMS) {
-            if (!(right instanceof TExpr.SetLit set)) {
-                return unsupported("Comparing `teams` with this", c.span(), "a later milestone");
-            }
+        if (left instanceof TExpr.FieldRef f && f.field() == Field.TEAMS && right instanceof TExpr.SetLit set) {
             PExpr same = teamsEqual(f, set);
             return c.op() == CompareOp.EQ ? same : new PExpr.Not(same);
         }
         if (c.left().type().isSet()) {
-            return unsupported("Comparing sets", c.span(), "a later milestone");
+            PExpr same = new PExpr.SameSet(setValue(c.left()), setValue(c.right()));
+            return c.op() == CompareOp.EQ ? same : new PExpr.Not(same);
         }
         String op = switch (c.op()) {
             case EQ -> "=";
@@ -158,12 +194,21 @@ public final class Planner {
         return new PExpr.Cmp(op, expr(c.left()), expr(c.right()));
     }
 
-    /** {@code score = 2-1} is unordered: the winner's maps, then the loser's. */
-    private PExpr scoreEquals(TExpr.FieldRef score, Score s) {
-        List<Column> cols = fieldColumns(score);
-        return new PExpr.Logic(true, List.of(
-                new PExpr.Cmp("=", new PExpr.Col(cols.get(0)), arg("INT", s.high())),
-                new PExpr.Cmp("=", new PExpr.Col(cols.get(1)), arg("INT", s.low()))));
+    /**
+     * A score as two values. {@code score = 2-1} is unordered: the winner's maps, then the loser's. {@code score(t)}
+     * and {@code prev(t).score} are ordered from t's side, so a literal compared with them keeps its order.
+     */
+    private List<PExpr> scoreValue(TExpr e, boolean ordered) {
+        if (e instanceof TExpr.Lit lit && lit.value() instanceof Score s) {
+            return ordered ? List.of(arg("INT", s.first()), arg("INT", s.second()))
+                    : List.of(arg("INT", s.high()), arg("INT", s.low()));
+        }
+        List<Column> cols = e instanceof TExpr.FieldRef f ? fieldColumns(f)
+                : e instanceof TExpr.Call c && isScoreCall(c) ? scoreCallColumns(c) : null;
+        if (cols == null) {
+            return List.of(unsupported("This score", e.span(), "a later milestone"), new PExpr.Inline("NULL"));
+        }
+        return List.of(new PExpr.Col(cols.get(0)), new PExpr.Col(cols.get(1)));
     }
 
     /** {@code teams = {A, B}}: exactly these two teams, in either slot. */
@@ -187,18 +232,28 @@ public final class Planner {
             return new PExpr.InList(expr(i.left()), List.of(new PExpr.Col(cols.get(0)), new PExpr.Col(cols.get(1))));
         }
         if (!(i.right() instanceof TExpr.SetLit set)) {
-            return unsupported("`in` with this set", i.right().span(), "Milestone 4");
+            return new PExpr.AnyOf(expr(i.left()), setValue(i.right()));
         }
-        if (i.left() instanceof TExpr.FieldRef f && f.field() == Field.SCORE) {
-            List<Column> cols = fieldColumns(f);
+        if (i.left().type().kind() == Type.Kind.SCORE) {
+            boolean ordered = i.left() instanceof TExpr.Call;
             List<PExpr> rows = new ArrayList<>();
             for (TExpr item : set.items()) {
-                Score s = (Score) ((TExpr.Lit) item).value();
-                rows.add(new PExpr.Row(List.of(arg("INT", s.high()), arg("INT", s.low()))));
+                rows.add(new PExpr.Row(scoreValue(item, ordered)));
             }
-            return new PExpr.InList(new PExpr.Row(List.of(new PExpr.Col(cols.get(0)), new PExpr.Col(cols.get(1)))), rows);
+            return new PExpr.InList(new PExpr.Row(scoreValue(i.left(), ordered)), rows);
         }
         return new PExpr.InList(expr(i.left()), set.items().stream().map(this::expr).toList());
+    }
+
+    /** A set as an array: a set literal, {@code teams}, {@code picks(t)} or {@code bans(t)}. */
+    private PExpr setValue(TExpr e) {
+        String type = e.type().element() == Type.Kind.TEAM ? "int" : "text";
+        return switch (e) {
+            case TExpr.SetLit s -> new PExpr.Array(s.items().stream().map(this::expr).toList(), type);
+            case TExpr.FieldRef f when f.field() == Field.TEAMS -> new PExpr.Array(
+                    fieldColumns(f).stream().<PExpr>map(PExpr.Col::new).toList(), type);
+            default -> expr(e);
+        };
     }
 
     /** Bind parameters are shared when the same value appears twice, as in docs/examples.md Q06. */
@@ -211,6 +266,218 @@ public final class Planner {
             paramNumbers.put(key, n);
         }
         return new PExpr.Arg(n);
+    }
+
+    private String argSql(String kind, Object value) {
+        return "$" + ((PExpr.Arg) arg(kind, value)).number();
+    }
+
+    // ---- roles --------------------------------------------------------------------------------------------------
+
+    /**
+     * Binds the role as {@code pov(t)}: the team (for {@code any}, both teams) of each row. A role the data can
+     * leave undefined, such as an unknown picker or tied ratings, has a gap: those rows are excluded and counted.
+     */
+    private void role(CheckedQuery.Pov pov) {
+        boolean maps = query.grain() == Grain.Kind.MAPS;
+        String value;
+        String gap = null;
+        switch (pov.role()) {
+            case Role.Any any -> value = null;
+            case Role.Result r -> {
+                String winner = maps ? "m.winner_id" : "s.winner_id";
+                value = r.winner() ? winner : otherTeam(winner);
+            }
+            case Role.Strength st -> {
+                joins.add("LEFT JOIN team_strength ra ON ra.series_id = s.id AND ra.team_id = s.team_a_id");
+                joins.add("LEFT JOIN team_strength rb ON rb.series_id = s.id AND rb.team_id = s.team_b_id");
+                String cmp = st.stronger() ? " > " : " < ";
+                value = "CASE WHEN ra.rating_before" + cmp + "rb.rating_before THEN s.team_a_id"
+                        + " WHEN rb.rating_before" + cmp + "ra.rating_before THEN s.team_b_id END";
+                gap = st.stronger() ? "no stronger team" : "no weaker team";
+            }
+            case Role.Picker pk -> {
+                value = "m.picker_team_id";
+                gap = "no picker";
+            }
+            case Role.MapRole mr -> {
+                mapJoins.add(mr.number());
+                String m = "m" + mr.number();
+                value = switch (mr.field()) {
+                    case "winner" -> m + ".winner_id";
+                    case "loser" -> otherTeam(m + ".winner_id");
+                    default -> m + ".picker_team_id";
+                };
+                gap = mr.field().equals("picker") ? "no picker" : null;
+            }
+            case Role.Team t -> {
+                value = argSql("TEAM", pov.team().id());
+                filters.add(value + " IN (s.team_a_id, s.team_b_id)");
+            }
+        }
+        String name = INTERNAL.contains(pov.variable()) ? "pov_" + pov.variable() : pov.variable();
+        joins.add(value == null ? "CROSS JOIN LATERAL (VALUES (s.team_a_id), (s.team_b_id)) AS pov(" + name + ")"
+                : "CROSS JOIN LATERAL (VALUES (" + value + ")) AS pov(" + name + ")");
+        role = column(new Column(name, "pov." + name, gap));
+    }
+
+    /** The role's gap is counted on its own, before any other reason. */
+    private List<Column> withoutRole(List<Column> gaps) {
+        return gaps.stream().filter(c -> c != role).toList();
+    }
+
+    private static String otherTeam(String team) {
+        return "CASE WHEN " + team + " = s.team_a_id THEN s.team_b_id ELSE s.team_a_id END";
+    }
+
+    // ---- team functions -----------------------------------------------------------------------------------------
+
+    private static boolean isScoreCall(TExpr.Call c) {
+        return c.function().equals("score") && c.member() == null || "score".equals(c.member());
+    }
+
+    /** {@code score(t)} or {@code prev(t).score}: t's maps, then the opponent's. */
+    private List<Column> scoreCallColumns(TExpr.Call c) {
+        TExpr team = c.args().get(0);
+        String slug = slug(team);
+        if (c.function().equals("prev")) {
+            String h = history(team);
+            historyMembers.add("prev_maps_for");
+            historyMembers.add("prev_maps_against");
+            return List.of(column(new Column("prev_" + slug + "_maps_for", h + ".prev_maps_for", NO_PREVIOUS)),
+                    column(new Column("prev_" + slug + "_maps_against", h + ".prev_maps_against", NO_PREVIOUS)));
+        }
+        String t = teamSql(team);
+        String gap = teamGap(team);
+        return List.of(
+                column(new Column("score_" + slug + "_for",
+                        "CASE " + t + " WHEN s.team_a_id THEN s.maps_a WHEN s.team_b_id THEN s.maps_b END", gap)),
+                column(new Column("score_" + slug + "_against",
+                        "CASE " + t + " WHEN s.team_a_id THEN s.maps_b WHEN s.team_b_id THEN s.maps_a END", gap)));
+    }
+
+    /** A team function as one column. A function of a team that isn't in the series is missing, never guessed. */
+    private Column call(TExpr.Call c) {
+        if (c.function().equals("days_since")) {
+            TExpr team = ((TExpr.Call) c.args().get(0)).args().get(0);
+            String h = history(team);
+            historyMembers.add("prev_played_on");
+            return column(new Column("days_since_prev_" + slug(team), "s.played_on - " + h + ".prev_played_on",
+                    NO_PREVIOUS));
+        }
+        TExpr team = c.args().get(0);
+        String slug = slug(team);
+        if (c.member() != null) {
+            String member = switch (c.member()) {
+                case "won", "lost" -> "prev_won";
+                case "date" -> "prev_played_on";
+                case "format" -> "prev_format";
+                case "opponent" -> "prev_opponent_id";
+                case "maps" -> "prev_map_seq";
+                default -> throw new IllegalStateException("prev(t)." + c.member() + " has two columns");
+            };
+            historyMembers.add(member);
+            String sql = (c.member().equals("lost") ? "NOT " : "") + history(team) + "." + member;
+            return column(new Column("prev_" + slug + "_" + c.member(), sql, NO_PREVIOUS));
+        }
+        String t = teamSql(team);
+        String gap = teamGap(team);
+        String plays = t + " IN (s.team_a_id, s.team_b_id)";
+        return switch (c.function()) {
+            case "opponent" -> column(new Column("opponent_" + slug,
+                    "CASE " + t + " WHEN s.team_a_id THEN s.team_b_id WHEN s.team_b_id THEN s.team_a_id END", gap));
+            case "maps" -> column(new Column("maps_" + slug, "CASE WHEN " + plays + " THEN (SELECT string_agg(CASE "
+                    + "WHEN x.winner_id = " + t + " THEN 'W' ELSE 'L' END, '' ORDER BY x.number) FROM maps x "
+                    + "WHERE x.series_id = s.id AND x.played) END", gap));
+            case "series" -> {
+                int n = (Integer) ((TExpr.Lit) c.args().get(1)).value();
+                historyWindows.add(n);
+                String h = history(team);
+                yield column(new Column("series_" + slug + "_" + n, "CASE WHEN " + h + ".last_" + n + "_len = " + n
+                        + " THEN " + h + ".last_" + n + " END", "short history"));
+            }
+            case "streak" -> {
+                streak = true;
+                historyMembers.add("streak");
+                yield column(new Column("streak_" + slug, history(team) + ".streak", gap));
+            }
+            case "elo" -> column(new Column("elo_" + slug, "(SELECT round(r.rating_before)::int FROM team_strength r "
+                    + "WHERE r.series_id = s.id AND r.team_id = " + t + ")", "no rating"));
+            case "picks" -> column(new Column("picks_" + slug, "CASE WHEN " + plays + " AND NOT EXISTS (SELECT 1 "
+                    + "FROM maps x WHERE x.series_id = s.id AND x.played AND NOT x.is_decider AND x.picker_team_id "
+                    + "IS NULL) THEN ARRAY(SELECT x.map_name FROM maps x WHERE x.series_id = s.id AND "
+                    + "x.picker_team_id = " + t + " ORDER BY x.number) END", "no picker"));
+            case "bans" -> column(new Column("bans_" + slug, "CASE WHEN " + plays + " AND EXISTS (SELECT 1 FROM "
+                    + "veto_steps v WHERE v.series_id = s.id) THEN ARRAY(SELECT v.map_name FROM veto_steps v WHERE "
+                    + "v.series_id = s.id AND v.team_id = " + t + " AND v.action = 'ban' ORDER BY v.step) END",
+                    "no veto"));
+            case "first_ban" -> column(new Column("first_ban_" + slug, "(SELECT v.map_name FROM veto_steps v WHERE "
+                    + "v.series_id = s.id AND v.team_id = " + t + " AND v.action = 'ban' ORDER BY v.step LIMIT 1)",
+                    "no ban"));
+            case "rounds" -> column(new Column("rounds_" + slug,
+                    "CASE " + t + " WHEN s.team_a_id THEN m.score_a WHEN s.team_b_id THEN m.score_b END", "no rounds"));
+            default -> throw new IllegalStateException("Unknown team function " + c.function());
+        };
+    }
+
+    /** The alias of the {@code history} join for this team, added on first use. */
+    private String history(TExpr team) {
+        String t = teamSql(team);
+        Plan.HistoryJoin j = historyJoins.get(t);
+        if (j == null) {
+            j = new Plan.HistoryJoin("h" + (historyJoins.size() + 1), t);
+            historyJoins.put(t, j);
+        }
+        return j.alias();
+    }
+
+    /** SQL over the scan's tables for a team expression. */
+    private String teamSql(TExpr team) {
+        return switch (team) {
+            case TExpr.Var v -> role.sql();
+            case TExpr.Lit l -> argSql("TEAM", ((TeamRef) l.value()).id());
+            case TExpr.FieldRef f -> fieldColumns(f).get(0).sql();
+            case TExpr.Call c -> call(c).sql();
+            case TExpr.Veto v -> veto(v).sql();
+            default -> throw new IllegalStateException("Not a team expression: " + team);
+        };
+    }
+
+    /** Why a team expression can be missing. The role's own gap is counted separately, first. */
+    private String teamGap(TExpr team) {
+        return switch (team) {
+            case TExpr.Var v -> null;
+            case TExpr.Lit l -> "team not in series";
+            case TExpr.FieldRef f -> fieldColumns(f).get(0).gap();
+            case TExpr.Call c -> call(c).gap();
+            case TExpr.Veto v -> veto(v).gap();
+            default -> null;
+        };
+    }
+
+    /** A short name for a team expression in column names: {@code t}, {@code vitality}, {@code map1_winner}. */
+    private String slug(TExpr team) {
+        return switch (team) {
+            case TExpr.Var v -> role.name();
+            case TExpr.Lit l -> ((TeamRef) l.value()).name().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_")
+                    .replaceAll("^_|_$", "");
+            case TExpr.FieldRef f -> fieldColumns(f).get(0).name();
+            case TExpr.Call c -> call(c).name();
+            case TExpr.Veto v -> veto(v).name();
+            default -> "team";
+        };
+    }
+
+    /** {@code veto[k].action}, {@code .team} or {@code .map}: step k of the series' veto. */
+    private Column veto(TExpr.Veto v) {
+        String col = switch (v.member()) {
+            case "action" -> "action";
+            case "team" -> "team_id";
+            default -> "map_name";
+        };
+        return column(new Column("veto" + v.step() + "_" + v.member(), "(SELECT v." + col + " FROM veto_steps v "
+                + "WHERE v.series_id = s.id AND v.step = " + v.step() + ")",
+                v.member().equals("team") ? "no veto team" : "no veto step"));
     }
 
     // ---- columns ------------------------------------------------------------------------------------------------
@@ -299,12 +566,24 @@ public final class Planner {
             }
             case PExpr.Logic l -> l.terms().forEach(x -> collect(x, out));
             case PExpr.Not n -> collect(n.inner(), out);
+            case PExpr.AnyOf a -> {
+                collect(a.left(), out);
+                collect(a.array(), out);
+            }
+            case PExpr.Array a -> a.items().forEach(x -> collect(x, out));
+            case PExpr.SameSet s -> {
+                collect(s.left(), out);
+                collect(s.right(), out);
+            }
             case PExpr.Arg a -> { }
             case PExpr.Inline i -> { }
         }
     }
 
-    /** E901: a temporary code while v1 is built in stages (docs/decisions.md). It goes away in Milestone 5. */
+    /**
+     * E901: a temporary code while v1 is built in stages (docs/decisions.md). After Milestone 4 only
+     * {@code control strength} reaches it from a valid query. It goes away in Milestone 5.
+     */
     private PExpr unsupported(String what, Span span, String when) {
         Diagnostic d = new Diagnostic("E901", "Not supported by this build yet: " + what + ".",
                 "It arrives in " + when + ".", span);

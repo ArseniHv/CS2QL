@@ -224,3 +224,13 @@ Milestone 3 checks the whole language but plans only part of it. Roles, team fun
 
 ## 2026-11-17: Result JSON in Milestone 3
 `ci` and `baseline` are `null` until Milestone 5. Warnings carry a `hint`, like errors do; adding a field keeps the contract at version 1. Numbers are rounded half-even to 4 places and written without an exponent.
+
+## 2026-11-17: Roles, team functions and history in SQL (Milestone 4)
+- **Roles:** `pov t = role` is a lateral join, `pov(t)`, with two rows for `any` and one otherwise. Every team function then reads `pov.t`. Rejected: a separate `roles` CTE, since team functions computed in `base` would need a second pass.
+- **Undefined roles:** a row whose role is missing in the data (unknown picker, tied or missing ratings) is excluded and counted first. As everywhere else, only rows the known part of `where` keeps are counted (Q10's hand-written SQL).
+- **Q11's hand-written SQL was wrong:** it counted tied-rating rows in a `NULL` group instead of excluding them, unlike Q10. It now excludes them. The prototype numbers (123/215, 104/179) don't change, since no prototype ranks tie.
+- **A team that isn't in the series:** its functions (`opponent`, `score`, `maps`, `picks`) are missing, with the reason "team not in series", never guessed from the other slot.
+- **Patterns:** `string_agg` plus PostgreSQL regex, the PLAN default. The pattern grammar makes binding safe.
+- **History:** one `history` CTE over `team_series` in every format, joined once per team expression. `streak(t)` uses gaps-and-islands. History is any previous series (the PLAN default), not same event or same opponent.
+- **Sets:** `picks(t)` and `bans(t)` are arrays, so `in` is `= ANY` and `=` is containment both ways.
+- **Banned maps by elimination are not done:** they need a dated map-pool table, which no source gives. Left unticked in PLAN.md.

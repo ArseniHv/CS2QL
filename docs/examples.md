@@ -358,8 +358,9 @@ roles AS (
     FROM rows
 )
 SELECT map1_winner = t AS "map[1].winner = t",
-       count(*) FILTER (WHERE map3_winner = t) AS k,
-       count(*) AS n
+       count(*) FILTER (WHERE t IS NOT NULL AND map3_winner = t) AS k,
+       count(*) FILTER (WHERE t IS NOT NULL)                     AS n,
+       count(*) FILTER (WHERE t IS NULL)                         AS excluded_no_stronger_team
 FROM roles
 GROUP BY 1
 ORDER BY 1 DESC NULLS LAST;
