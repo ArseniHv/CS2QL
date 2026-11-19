@@ -42,8 +42,8 @@ class MigrationsTest {
     }
 
     @Test
-    void migratingTwiceAppliesV1OnceThenNothing() {
-        assertEquals(1, migrate("ds_twice"));
+    void migratingTwiceAppliesEveryMigrationOnceThenNothing() {
+        assertEquals(2, migrate("ds_twice"));  // V1 schema, V2 materialised team_series
         assertEquals(0, migrate("ds_twice"));
     }
 
@@ -62,7 +62,7 @@ class MigrationsTest {
         }
         assertEquals(new TreeSet<>(List.of(
                 "dataset_versions:BASE TABLE", "events:BASE TABLE", "maps:BASE TABLE", "series:BASE TABLE",
-                "team_aliases:BASE TABLE", "team_series:VIEW", "team_strength:BASE TABLE", "teams:BASE TABLE",
+                "team_aliases:BASE TABLE", "team_series_live:VIEW", "team_strength:BASE TABLE", "teams:BASE TABLE",
                 "veto_steps:BASE TABLE")), tables);
     }
 
@@ -83,6 +83,7 @@ class MigrationsTest {
                            (10, 2, 'Nuke', true, 2, false, 2),
                            (10, 3, 'Inferno', true, NULL, true, 1),
                            (10, 4, 'Ancient', false, NULL, false, NULL)""");
+            s.execute("REFRESH MATERIALIZED VIEW team_series");  // as the loader does after inserting
             try (ResultSet rs = s.executeQuery(
                     "SELECT team_id, opponent_id, won, map_seq, team_seq FROM team_series ORDER BY team_id")) {
                 while (rs.next()) {

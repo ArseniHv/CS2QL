@@ -29,14 +29,14 @@ The clauses always come in this order. Only the grain and `measure` are required
 | Token | Form | Examples |
 |---|---|---|
 | Comment | `#` to end of line | `# map 1 only` |
-| Integer | digits | `3`, `20` |
+| Integer | digits, optionally after `-` | `3`, `20`, `-2` |
 | Date | `YYYY-MM-DD` | `2025-03-01` |
 | Score | digit `-` digit, no spaces | `2-1`, `3-0` |
 | String | double-quoted, `\"` escapes a quote | `"LWW"`, `"Natus Vincere"` |
 | Name | letters, digits and `_`, with at least one letter | `t`, `Vitality`, `9z`, `3DMAX`, `Dust2` |
 | Symbols | `= != < <= > >= ~ ( ) [ ] { } , .` | |
 
-The lexer takes the longest match, so `2025-03-01` is a date, `2-1` a score and `9z` a name. There's no arithmetic in v1, so `-` only appears inside dates and scores.
+The lexer takes the longest match, so `2025-03-01` is a date, `2-1` a score and `9z` a name. There's no arithmetic in v1, so `-` only appears inside dates and scores, or as the sign of an integer (`streak(t) <= -2`; added 2026-11-19, see `docs/decisions.md`).
 
 **Team names** are names or strings. A team whose name has spaces or punctuation, or is all digits, needs quotes: `"Natus Vincere"`, `"Virtus.pro"`, `"500"`. Lookup is case-insensitive and goes through the dataset's alias table, so `NaVi` can resolve to Natus Vincere.
 
@@ -74,7 +74,7 @@ map_ref    = "map" "[" INTEGER "]" ;
 veto_ref   = "veto" "[" INTEGER "]" ;
 call       = NAME "(" [expr {"," expr}] ")" ["." NAME] ;
 set        = "{" value {"," value} "}" ;
-literal    = INTEGER | DATE | SCORE | STRING | "true" | "false" ;
+literal    = [ "-" ] INTEGER | DATE | SCORE | STRING | "true" | "false" ;
 team       = NAME | STRING ;
 ```
 

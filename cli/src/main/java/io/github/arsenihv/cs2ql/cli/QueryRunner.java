@@ -150,6 +150,9 @@ public final class QueryRunner {
                 s.execute("SET TRANSACTION READ ONLY");
                 s.execute("SET LOCAL search_path TO " + dataset.version());  // checked against the schema list
                 s.execute("SET LOCAL statement_timeout = '" + TIMEOUT + "'");
+                // JIT compiling took about 140 ms in the largest plans and never paid for itself on 64k series
+                // (EXPLAIN ANALYZE, docs/verification.md).
+                s.execute("SET LOCAL jit = off");
             }
             query(c, sql, counts);
             if (perRow != null) {

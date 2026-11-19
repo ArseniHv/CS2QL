@@ -4,7 +4,7 @@
 
 A typed query language for professional Counter-Strike 2 series statistics. Every answer is reproducible, shows the matches behind it, and says whether the number is actually surprising.
 
-> **Status:** in development. The [v1 language spec](docs/language.md) is frozen, with [20 checked examples](docs/examples.md). Liquipedia data loads into PostgreSQL as versioned datasets ([ingest](docs/ingest.md)). The [compiler and CLI](docs/compiler.md) run the whole v1 language: filters, roles, patterns, history and vetoes. Every rate comes with a 95% confidence interval, a coin-flip baseline (and a strength baseline with `control strength`), a p-value and a plain-language verdict. Verification, benchmarks and the web app are next. See [PLAN.md](PLAN.md).
+> **Status:** in development. The [v1 language spec](docs/language.md) is frozen, with [20 checked examples](docs/examples.md). Liquipedia data loads into PostgreSQL as versioned datasets ([ingest](docs/ingest.md)). The [compiler and CLI](docs/compiler.md) run the whole v1 language: filters, roles, patterns, history and vetoes. Every rate comes with a 95% confidence interval, a coin-flip baseline (and a strength baseline with `control strength`), a p-value and a plain-language verdict. Correctness is checked by differential and property-based tests against independent evaluators, with measured query times ([verification](docs/verification.md)). The web app is next. See [PLAN.md](PLAN.md).
 
 ## What it will do
 

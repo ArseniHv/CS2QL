@@ -58,6 +58,7 @@ LBRACE   : '{' ;
 RBRACE   : '}' ;
 COMMA    : ',' ;
 DOT      : '.' ;
+MINUS    : '-' ;  // only before an integer: streak(t) <= -2
 
 COMMENT  : '#' ~[\r\n]* -> skip ;
 WS       : [ \t\r\n]+ -> skip ;

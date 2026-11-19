@@ -66,13 +66,19 @@ final class Statistics {
             List<Result.Stats> none = groupKeys.stream().map(k -> Result.Stats.NONE).toList();
             return new Computed(Result.Stats.NONE, none, 0, 0);
         }
-        Partial total = partial(rows, Seeds.of(query.hash(), version));
-        List<Partial> parts = new ArrayList<>();
-        for (int i = 0; i < groupKeys.size(); i++) {
-            Map<String, Object> key = groupKeys.get(i);
-            List<Obs> mine = rows.stream().filter(o -> Objects.equals(o.key(), key)).toList();
-            parts.add(partial(mine, Seeds.of(query.hash(), version, String.valueOf(i + 1))));
+        // The totals and each group are independent, each with its own seed, so they run in parallel and give the
+        // same numbers as one after another. The bootstrap is most of a query's time (docs/verification.md).
+        Map<Map<String, Object>, List<Obs>> byKey = new java.util.HashMap<>();
+        for (Obs o : rows) {
+            byKey.computeIfAbsent(o.key(), k -> new ArrayList<>()).add(o);
         }
+        Partial[] computed = new Partial[groupKeys.size() + 1];
+        java.util.stream.IntStream.rangeClosed(0, groupKeys.size()).parallel().forEach(i -> computed[i] = i == 0
+                ? partial(rows, Seeds.of(query.hash(), version))
+                : partial(byKey.getOrDefault(groupKeys.get(i - 1), List.of()),
+                        Seeds.of(query.hash(), version, String.valueOf(i))));
+        Partial total = computed[0];
+        List<Partial> parts = java.util.Arrays.asList(computed).subList(1, computed.length);
         // Benjamini-Hochberg across the real groups; the missing-key group isn't a finding.
         double[] p = new double[parts.size()];
         for (int i = 0; i < p.length; i++) {

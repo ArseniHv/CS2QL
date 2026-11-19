@@ -12,6 +12,7 @@ dependencies {
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.jqwik)
     testRuntimeOnly(libs.junit.launcher)
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.testcontainers.postgresql)
@@ -35,4 +36,13 @@ tasks.test {
     inputs.files(rootProject.file("docs/examples.md"), rootProject.file("data/map_picks_last6m_top50.csv"))
         .withPropertyName("exampleInputs")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// Benchmarks against the local database (docs/verification.md): ./gradlew :cli:bench --args="--explain build/plans"
+tasks.register<JavaExec>("bench") {
+    group = "verification"
+    description = "Times compilation and queries on a loaded dataset and optionally writes EXPLAIN ANALYZE plans."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "io.github.arsenihv.cs2ql.cli.Bench"
+    workingDir = rootDir
 }

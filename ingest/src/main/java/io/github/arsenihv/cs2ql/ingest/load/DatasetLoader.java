@@ -57,6 +57,9 @@ public final class DatasetLoader {
             Map<String, Integer> seriesIds = insertSeries(c, d, teamIds, eventIds);
             insertStrength(c, d, teamIds, seriesIds);
             insertVersion(c, d, schema, hash);
+            try (Statement s = c.createStatement()) {
+                s.execute("REFRESH MATERIALIZED VIEW team_series");  // V2: computed once per version
+            }
             c.commit();
         }
         return new Result(schema, hash, false);
