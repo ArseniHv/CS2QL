@@ -1,6 +1,5 @@
 package io.github.arsenihv.cs2ql.core.plan;
 
-import io.github.arsenihv.cs2ql.core.Diagnostic;
 import io.github.arsenihv.cs2ql.core.Format;
 import io.github.arsenihv.cs2ql.core.Span;
 import io.github.arsenihv.cs2ql.core.ast.Expr.CompareOp;
@@ -12,6 +11,7 @@ import io.github.arsenihv.cs2ql.core.check.TExpr;
 import io.github.arsenihv.cs2ql.core.check.Type;
 import io.github.arsenihv.cs2ql.core.check.Values.Score;
 import io.github.arsenihv.cs2ql.core.check.Values.TeamRef;
+import io.github.arsenihv.cs2ql.core.model.ScenarioModel;
 import io.github.arsenihv.cs2ql.core.plan.Plan.Column;
 import io.github.arsenihv.cs2ql.core.plan.Plan.Key;
 import io.github.arsenihv.cs2ql.core.plan.Plan.PExpr;
@@ -27,8 +27,8 @@ import java.util.TreeSet;
 
 /**
  * Checked query to logical plan: filters, rates, counts, averages, group keys, {@code map[n]} fields, {@code pov}
- * roles, team functions, patterns, history and {@code veto[k]}. Only {@code control strength} passes semantic
- * analysis but stops here with E901, until Milestone 5 adds it.
+ * roles, team functions, patterns, history, {@code veto[k]} and {@code control strength}. For a rate it also plans
+ * what the per-row query needs for the baseline model: the model columns and the model's inputs.
  *
  * <p>The role is bound in the scan as a lateral join, {@code pov(t)}, that gives two rows per series for
  * {@code any} and one otherwise. Team functions then read the team as {@code pov.t}. History functions join a
@@ -36,11 +36,11 @@ import java.util.TreeSet;
  */
 public final class Planner {
 
-    /** A plan, or E901 errors for features this build can't run yet. */
-    public record Result(Plan plan, List<Diagnostic> errors) {
-    }
 
     private static final String NO_PREVIOUS = "no previous series";
+    private static final String NO_RATING = "no rating";
+    private static final String RATING_A = "LEFT JOIN team_strength ra ON ra.series_id = s.id AND ra.team_id = s.team_a_id";
+    private static final String RATING_B = "LEFT JOIN team_strength rb ON rb.series_id = s.id AND rb.team_id = s.team_b_id";
 
     /** Names the generated SQL uses itself, so a pov variable with one of them gets a prefix. */
     private static final Set<String> INTERNAL = Set.of("series_id", "date", "k", "n", "mean", "kept", "measure",
@@ -56,7 +56,6 @@ public final class Planner {
     private final Map<String, Plan.HistoryJoin> historyJoins = new LinkedHashMap<>();
     private final List<Param> params = new ArrayList<>();
     private final Map<String, Integer> paramNumbers = new LinkedHashMap<>();
-    private final List<Diagnostic> errors = new ArrayList<>();
     private boolean events;
     private boolean streak;
     private Column role;
@@ -65,14 +64,17 @@ public final class Planner {
         this.query = query;
     }
 
-    public static Result plan(CheckedQuery query) {
-        return new Planner(query).run();
+    /** Plans a checked query with no baseline inputs (a test convenience). */
+    public static Plan plan(CheckedQuery query) {
+        return plan(query, List.of());
     }
 
-    private Result run() {
-        if (query.controlStrength()) {
-            unsupported("`control strength`", null, "Milestone 5");
-        }
+    /** Plans a checked query, with the baseline model's inputs computed in the per-row query. */
+    public static Plan plan(CheckedQuery query, List<ScenarioModel.Input> inputs) {
+        return new Planner(query).run(inputs);
+    }
+
+    private Plan run(List<ScenarioModel.Input> modelInputs) {
         boolean maps = query.grain() == Grain.Kind.MAPS;
         column(new Column("series_id", maps ? "m.series_id" : "s.id", null));
         column(new Column("date", "s.played_on", null));
@@ -83,7 +85,13 @@ public final class Planner {
         PExpr where = query.where() == null ? null : expr(query.where());
         List<Column> whereGaps = withoutRole(gaps(where));
         PExpr measure = query.measure() == null ? null : expr(query.measure());
-        List<Column> measureGaps = withoutRole(gaps(measure));
+        List<Column> measureGaps = new ArrayList<>(withoutRole(gaps(measure)));
+        if (query.controlStrength()) {
+            // Both teams need a rating. The difference is what the strength strata are cut by.
+            join(RATING_A);
+            join(RATING_B);
+            measureGaps.add(column(new Column("elo_gap", "ra.rating_before - rb.rating_before", NO_RATING)));
+        }
 
         List<Key> keys = new ArrayList<>();
         int alias = 0;
@@ -97,15 +105,44 @@ public final class Planner {
                 keys.add(new Key(k.label(), k.expr().type(), List.of(), expr(k.expr()), "key" + alias));
             }
         }
-        if (!errors.isEmpty()) {
-            return new Result(null, List.copyOf(errors));
+        // The per-row query: model columns, and the model's inputs. Every input is part of the query already, so
+        // planning it adds no column, join or parameter to the SQL users see.
+        int before = columns.size() + joins.size() + params.size() + mapJoins.size();
+        List<Plan.ModelInput> inputs = new ArrayList<>();
+        for (ScenarioModel.Input in : modelInputs) {
+            inputs.add(new Plan.ModelInput(in.name(), expr(in.expr())));
+        }
+        if (columns.size() + joins.size() + params.size() + mapJoins.size() != before) {
+            throw new IllegalStateException("A baseline input changed the query's own SQL");
+        }
+        List<Column> model = new ArrayList<>();
+        if (query.measureKind() == CheckedQuery.MeasureKind.RATE) {
+            model.add(new Column("model_team_a", "s.team_a_id", null));
+            model.add(new Column("model_team_b", "s.team_b_id", null));
+            model.add(new Column("model_format", "s.format", null));
+            model.add(new Column("model_seq", "(SELECT string_agg(CASE WHEN x.winner_id = s.team_a_id THEN 'A' ELSE 'B'"
+                    + " END, '' ORDER BY x.number) FROM maps x WHERE x.series_id = s.id AND x.played)", null));
+            if (maps) {
+                model.add(new Column("model_map", "m.number", null));
+            }
+            if (query.controlStrength()) {
+                model.add(new Column("model_elo_a", "ra.rating_before", null));
+                model.add(new Column("model_elo_b", "rb.rating_before", null));
+            }
         }
         Plan.History history = historyJoins.isEmpty() ? null : new Plan.History(streak, List.copyOf(historyMembers),
                 List.copyOf(historyWindows), List.copyOf(historyJoins.values()));
         Plan plan = new Plan(query.grain(), query.format(), List.copyOf(mapJoins), List.copyOf(joins), events,
                 history, List.copyOf(filters), role, List.copyOf(columns.values()), where, whereGaps,
-                query.measureKind(), measure, measureGaps, List.copyOf(keys), List.copyOf(params));
-        return new Result(plan, List.of());
+                query.measureKind(), measure, List.copyOf(measureGaps), List.copyOf(keys), List.copyOf(params),
+                List.copyOf(model), List.copyOf(inputs));
+        return plan;
+    }
+
+    private void join(String sql) {
+        if (!joins.contains(sql)) {
+            joins.add(sql);
+        }
     }
 
     // ---- expressions --------------------------------------------------------------------------------------------
@@ -289,8 +326,8 @@ public final class Planner {
                 value = r.winner() ? winner : otherTeam(winner);
             }
             case Role.Strength st -> {
-                joins.add("LEFT JOIN team_strength ra ON ra.series_id = s.id AND ra.team_id = s.team_a_id");
-                joins.add("LEFT JOIN team_strength rb ON rb.series_id = s.id AND rb.team_id = s.team_b_id");
+                join(RATING_A);
+                join(RATING_B);
                 String cmp = st.stronger() ? " > " : " < ";
                 value = "CASE WHEN ra.rating_before" + cmp + "rb.rating_before THEN s.team_a_id"
                         + " WHEN rb.rating_before" + cmp + "ra.rating_before THEN s.team_b_id END";
@@ -580,16 +617,8 @@ public final class Planner {
         }
     }
 
-    /**
-     * E901: a temporary code while v1 is built in stages (docs/decisions.md). After Milestone 4 only
-     * {@code control strength} reaches it from a valid query. It goes away in Milestone 5.
-     */
+    /** A shape semantic analysis rules out. Reaching it is a compiler bug, not a user error. */
     private PExpr unsupported(String what, Span span, String when) {
-        Diagnostic d = new Diagnostic("E901", "Not supported by this build yet: " + what + ".",
-                "It arrives in " + when + ".", span);
-        if (!errors.contains(d)) {
-            errors.add(d);
-        }
-        return new PExpr.Inline("NULL");
+        throw new IllegalStateException("Can't plan " + what + " at " + span + " (semantic analysis should reject it)");
     }
 }

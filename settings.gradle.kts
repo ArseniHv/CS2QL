@@ -10,4 +10,5 @@ dependencyResolutionManagement {
 include("db")
 include("ingest")
 include("core")
+include("stats")
 include("cli")

@@ -2,6 +2,7 @@ package io.github.arsenihv.cs2ql.cli;
 
 import io.github.arsenihv.cs2ql.core.Diagnostic;
 import io.github.arsenihv.cs2ql.core.plan.Plan.Param;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +59,7 @@ public final class ResultJson {
         measure.put("kind", r.query().measureKind().word());
         measure.put("text", r.query().measureText());
 
-        counts(root.putObject("result"), r.totals());
+        counts(root.putObject("result"), r.totals(), r.stats());
         ArrayNode groups = root.putArray("groups");
         for (Result.Group g : r.groups()) {
             ObjectNode node = groups.addObject();
@@ -68,7 +69,7 @@ public final class ResultJson {
                 ObjectNode key = node.putObject("key");
                 g.key().forEach((label, value) -> value(key, label, value));
             }
-            counts(node, g.counts());
+            counts(node, g.counts(), g.stats());
         }
         ArrayNode excluded = root.putArray("excluded");
         for (Result.Excluded e : r.excluded()) {
@@ -93,12 +94,17 @@ public final class ResultJson {
         ObjectNode rows = evidence.putObject("rows");
         rows.put("count", r.totals().n());
         rows.put("url", permalink + "/rows");
+        if (r.sql().rows() == null) {
+            rows.putNull("sql");
+        } else {
+            rows.put("sql", r.sql().rows().text());
+        }
         root.put("permalink", permalink);
         root.put("computed_at", r.computedAt().toString());
         return JSON.writeValueAsString(root);
     }
 
-    private static void counts(ObjectNode node, Result.Counts c) {
+    private static void counts(ObjectNode node, Result.Counts c, Result.Stats stats) {
         node.put("n", c.n());
         if (c.k() == null) {
             node.putNull("k");
@@ -107,8 +113,53 @@ public final class ResultJson {
         }
         node.put("rate", c.rate());
         node.put("mean", c.mean());
-        node.putNull("ci");
-        node.putNull("baseline");
+        Result.Ci ci = stats.ci();
+        if (ci == null) {
+            node.putNull("ci");
+        } else {
+            ObjectNode o = node.putObject("ci");
+            o.put("level", new BigDecimal("0.95"));
+            o.put("low", ci.low());
+            o.put("high", ci.high());
+            o.put("method", ci.method());
+            if (ci.resamples() != null) {
+                o.put("resamples", ci.resamples());
+                o.put("seed", ci.seed());
+            }
+        }
+        Result.Baseline b = stats.baseline();
+        if (b == null) {
+            node.putNull("baseline");
+        } else {
+            ObjectNode o = node.putObject("baseline");
+            o.put("coin_flip", b.coinFlip());
+            o.put("strength", b.strength());
+            o.put("p_value", b.pValue());
+            o.put("verdict", b.verdict());
+        }
+        if (stats.strata().isEmpty()) {
+            node.putNull("strength_strata");
+        } else {
+            ArrayNode strata = node.putArray("strength_strata");
+            for (Result.Stratum st : stats.strata()) {
+                ObjectNode o = strata.addObject();
+                ObjectNode gap = o.putObject("elo_gap");
+                if (st.from() == null) {
+                    gap.putNull("from");
+                } else {
+                    gap.put("from", st.from());
+                }
+                if (st.to() == null) {
+                    gap.putNull("to");
+                } else {
+                    gap.put("to", st.to());
+                }
+                o.put("n", st.n());
+                o.put("k", st.k());
+                o.put("rate", st.rate());
+                o.put("expected", st.expected());
+            }
+        }
     }
 
     private static void value(ObjectNode node, String field, Object value) {

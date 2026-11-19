@@ -28,11 +28,11 @@ import org.junit.jupiter.api.TestFactory;
 class GoldenSqlTest {
 
     /**
-     * Examples without {@code control strength}, which arrives in Milestone 5. Q05, Q12, Q13 and Q14 appear in
-     * {@code EXTRA} without it.
+     * Every example. Q05, Q12, Q13 and Q14 also appear in {@code EXTRA} without {@code control strength}, from before
+     * Milestone 5.
      */
-    static final List<String> EXAMPLES = List.of("Q01", "Q02", "Q03", "Q04", "Q06", "Q07", "Q08", "Q09", "Q10", "Q11",
-            "Q15", "Q16", "Q17", "Q18", "Q19", "Q20");
+    static final List<String> EXAMPLES = List.of("Q01", "Q02", "Q03", "Q04", "Q05", "Q06", "Q07", "Q08", "Q09", "Q10",
+            "Q11", "Q12", "Q13", "Q14", "Q15", "Q16", "Q17", "Q18", "Q19", "Q20");
 
     /** Extra cases: exclusions in where and measure, a computed group key, sets, text and ranges. */
     static final Map<String, String> EXTRA = Map.ofEntries(

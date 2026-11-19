@@ -6,6 +6,7 @@ plugins {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":stats"))
     implementation(libs.jackson.databind)
     runtimeOnly(libs.postgresql)
 

@@ -43,7 +43,19 @@ public final class SqlGenerator {
     private SqlGenerator() {
     }
 
+    /**
+     * The query users see (counts per group) and, for a rate or an average, the per-row query the statistics read:
+     * the same CTEs, plus the model columns and inputs, returning every included row in a fixed order.
+     */
     public static CompiledSql generate(Plan plan) {
+        CompiledSql shown = generate(plan, false);
+        if (plan.measureKind() == MeasureKind.COUNT) {
+            return shown;
+        }
+        return new CompiledSql(shown.text(), shown.params(), shown.output(), generate(plan, true));
+    }
+
+    private static CompiledSql generate(Plan plan, boolean perRow) {
         boolean maps = plan.grain() == Grain.Kind.MAPS;
         boolean roleGap = plan.role() != null && plan.role().gap() != null;
         boolean whereGaps = !plan.whereGaps().isEmpty() || roleGap && plan.where() != null;
@@ -55,7 +67,11 @@ public final class SqlGenerator {
         if (plan.history() != null) {
             history(plan.history(), ctes);
         }
-        ctes.add("base AS (\n" + INDENT + "SELECT " + plan.columns().stream().map(SqlGenerator::select)
+        List<Column> baseColumns = new ArrayList<>(plan.columns());
+        if (perRow) {
+            baseColumns.addAll(plan.modelColumns());
+        }
+        ctes.add("base AS (\n" + INDENT + "SELECT " + baseColumns.stream().map(SqlGenerator::select)
                 .collect(Collectors.joining(LIST)) + "\n" + from(plan, maps) + "\n)");
         String source = "base";
 
@@ -82,6 +98,11 @@ public final class SqlGenerator {
                     items.add(render(k.expr(), OR) + " AS " + k.alias());
                 }
             }
+            if (perRow) {
+                for (Plan.ModelInput in : plan.inputs()) {
+                    items.add(render(in.expr(), OR) + " AS " + in.name());
+                }
+            }
             if (excluding) {
                 List<String> whens = new ArrayList<>();
                 if (roleGap) {
@@ -102,6 +123,22 @@ public final class SqlGenerator {
             ctes.add("measured AS (\n" + INDENT + "SELECT " + String.join(LIST, items) + "\n" + INDENT + "FROM "
                     + source + (whereGaps ? "\n" + INDENT + "WHERE kept IS NOT FALSE" : "") + "\n)");
             source = "measured";
+        }
+
+        if (perRow) {
+            List<String> order = new ArrayList<>(List.of("series_id"));
+            if (maps && plan.modelColumns().stream().anyMatch(c -> c.name().equals("model_map"))) {
+                order.add("model_map");
+            }
+            if (plan.role() != null) {
+                order.add(plan.role().name());
+            }
+            String sql = "WITH " + String.join(",\n", ctes) + "\nSELECT *\nFROM " + source
+                    + (excluding ? "\nWHERE excluded IS NULL" : "") + "\nORDER BY " + String.join(", ", order);
+            List<KeyColumns> keys = plan.keys().stream().map(k -> new KeyColumns(k.label(), k.type(),
+                    k.expr() != null ? List.of(k.alias()) : k.columns().stream().map(Column::name).toList())).toList();
+            return new CompiledSql(sql, plan.params(), new CompiledSql.Output(keys,
+                    plan.measureKind() == MeasureKind.RATE, plan.measureKind() == MeasureKind.AVG, List.of()), null);
         }
 
         String included = excluding ? " FILTER (WHERE excluded IS NULL)" : "";
@@ -139,7 +176,7 @@ public final class SqlGenerator {
         }
         CompiledSql.Output output = new CompiledSql.Output(List.copyOf(keyColumns), rate,
                 plan.measureKind() == MeasureKind.AVG, List.copyOf(exclusions));
-        return new CompiledSql(sql.toString(), plan.params(), output);
+        return new CompiledSql(sql.toString(), plan.params(), output, null);
     }
 
     private static String select(Column c) {

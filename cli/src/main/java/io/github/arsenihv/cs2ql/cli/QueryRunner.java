@@ -2,6 +2,11 @@ package io.github.arsenihv.cs2ql.cli;
 
 import io.github.arsenihv.cs2ql.core.Compiler;
 import io.github.arsenihv.cs2ql.core.Diagnostic;
+import io.github.arsenihv.cs2ql.core.Format;
+import io.github.arsenihv.cs2ql.core.ast.Query.Grain;
+import io.github.arsenihv.cs2ql.core.check.CheckedQuery;
+import io.github.arsenihv.cs2ql.core.check.CheckedQuery.MeasureKind;
+import io.github.arsenihv.cs2ql.core.model.ScenarioModel;
 import io.github.arsenihv.cs2ql.core.check.Type.Kind;
 import io.github.arsenihv.cs2ql.core.sql.CompiledSql;
 import io.github.arsenihv.cs2ql.core.sql.CompiledSql.Exclusion;
@@ -11,19 +16,23 @@ import java.math.MathContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Compiles a query against a dataset and runs it: read-only, with a statement timeout, inside the dataset's
- * schema. Adds the warnings that depend on the data (W102, W103, W105, W107).
+ * schema. For a rate or an average it also runs the per-row query, in the same read-only transaction, and computes
+ * the statistics from its rows ({@link Statistics}). Adds the warnings that depend on the data or the statistics
+ * (W102, W103, W104, W105, W107, W108, W111).
  */
 public final class QueryRunner {
 
@@ -43,7 +52,11 @@ public final class QueryRunner {
             return Result.failed(text, dataset, compiled.errors(), compiled.warnings(), clock.instant());
         }
         CompiledSql sql = compiled.sql();
-        List<Row> rows = execute(c, dataset, sql);
+        List<Row> rows = new ArrayList<>();
+        List<Statistics.Obs> observations = new ArrayList<>();
+        execute(c, dataset, sql, rs -> rows.add(row(rs, sql.output(), dataset)),
+                sql.rows() == null ? null : rs -> observations.add(observation(rs, sql.rows().output(), dataset,
+                        compiled.query())));
 
         List<Result.Group> groups = new ArrayList<>();
         Map<String, Long> excluded = new LinkedHashMap<>();
@@ -65,9 +78,6 @@ public final class QueryRunner {
             if (r.last() != null && (last == null || r.last().isAfter(last))) {
                 last = r.last();
             }
-            if (!sql.output().keys().isEmpty()) {
-                groups.add(new Result.Group(r.key(), r.counts()));
-            }
         }
         boolean rate = sql.output().hasK();
         boolean avg = sql.output().hasMean();
@@ -80,17 +90,59 @@ public final class QueryRunner {
             }
         });
 
+        if (sql.rows() != null && observations.size() != n) {
+            throw new IllegalStateException("The per-row query gave " + observations.size() + " rows, the counts " + n);
+        }
+        boolean grouped = !sql.output().keys().isEmpty();
+        List<Map<String, Object>> keys = grouped ? rows.stream().map(Row::key).toList() : List.of();
+        Statistics.Computed stats = new Statistics(compiled.query(), compiled.model(), dataset.version())
+                .compute(observations, keys);
+        for (int i = 0; i < keys.size(); i++) {
+            groups.add(new Result.Group(rows.get(i).key(), rows.get(i).counts(), stats.groups().get(i)));
+        }
+
         List<Diagnostic> warnings = new ArrayList<>(compiled.warnings());
         warnings.addAll(dataWarnings(totals, groups, exclusions, first, last));
-        return new Result(text, compiled.query(), dataset, totals, List.copyOf(groups), List.copyOf(exclusions), first,
-                last, sql, List.of(), List.copyOf(warnings), clock.instant());
+        warnings.addAll(statisticsWarnings(compiled.query(), totals, stats));
+        warnings.sort(Comparator.comparing(Diagnostic::code));
+        return new Result(text, compiled.query(), dataset, totals, stats.totals(), List.copyOf(groups),
+                List.copyOf(exclusions), first, last, sql, List.of(), List.copyOf(warnings), clock.instant());
+    }
+
+    private static List<Diagnostic> statisticsWarnings(CheckedQuery q, Result.Counts totals,
+                                                       Statistics.Computed stats) {
+        List<Diagnostic> out = new ArrayList<>();
+        if (!q.rowsIndependent() && q.measureKind() == MeasureKind.RATE && totals.n() > 0) {
+            out.add(new Diagnostic("W104", "Rows aren't independent (" + (q.grain() == Grain.Kind.MAPS
+                    ? "maps of one series are related" : "`pov " + q.pov().variable() + " = any` gives two rows per "
+                    + "series") + "), so the interval uses a cluster bootstrap over series.", null, null));
+        }
+        if (stats.adjustedGroups() > 1) {
+            out.add(new Diagnostic("W108", stats.adjustedGroups() + " groups are tested against the baseline, so their "
+                    + "p-values are adjusted with Benjamini-Hochberg.", "A small p-value in one group out of many is "
+                    + "weaker evidence than it looks.", null));
+        }
+        if (Statistics.seriesWinnerBias(q)) {
+            out.add(new Diagnostic("W111", "The strength rate treats the maps of a series as independent, which "
+                    + "overstates favourites in series results: on Liquipedia data the higher-rated team won 64.5% of "
+                    + "BO3s against 66.5% expected.", "Read a gap of about 2 points from the strength rate as no sign "
+                    + "of a difference. Map-level measures don't have this bias.", null));
+        }
+        return out;
     }
 
     private record Row(Map<String, Object> key, Result.Counts counts, BigDecimal rawMean, Map<String, Long> excluded,
                        LocalDate first, LocalDate last) {
     }
 
-    private static List<Row> execute(Connection c, Dataset dataset, CompiledSql sql) throws SQLException {
+    @FunctionalInterface
+    private interface RowReader {
+        void read(ResultSet rs) throws SQLException;
+    }
+
+    /** Runs the counts query and, if there is one, the per-row query, in one read-only transaction. */
+    private static void execute(Connection c, Dataset dataset, CompiledSql sql, RowReader counts, RowReader perRow)
+            throws SQLException {
         boolean autoCommit = c.getAutoCommit();
         c.setAutoCommit(false);
         try {
@@ -99,29 +151,73 @@ public final class QueryRunner {
                 s.execute("SET LOCAL search_path TO " + dataset.version());  // checked against the schema list
                 s.execute("SET LOCAL statement_timeout = '" + TIMEOUT + "'");
             }
-            List<Row> rows = new ArrayList<>();
-            try (PreparedStatement ps = c.prepareStatement(sql.executable())) {
-                List<Object> params = sql.executableParams();
-                for (int i = 0; i < params.size(); i++) {
-                    Object v = params.get(i);
-                    switch (v) {
-                        case Integer x -> ps.setInt(i + 1, x);
-                        case LocalDate d -> ps.setObject(i + 1, d);
-                        case String t -> ps.setString(i + 1, t);
-                        default -> throw new IllegalStateException("Unexpected parameter " + v);
-                    }
-                }
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        rows.add(row(rs, sql.output(), dataset));
-                    }
-                }
+            query(c, sql, counts);
+            if (perRow != null) {
+                query(c, sql.rows(), perRow);
             }
-            return rows;
         } finally {
             c.rollback();
             c.setAutoCommit(autoCommit);
         }
+    }
+
+    private static void query(Connection c, CompiledSql sql, RowReader reader) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(sql.executable())) {
+            List<Object> params = sql.executableParams();
+            for (int i = 0; i < params.size(); i++) {
+                Object v = params.get(i);
+                switch (v) {
+                    case Integer x -> ps.setInt(i + 1, x);
+                    case LocalDate d -> ps.setObject(i + 1, d);
+                    case String t -> ps.setString(i + 1, t);
+                    default -> throw new IllegalStateException("Unexpected parameter " + v);
+                }
+            }
+            ps.setFetchSize(10_000);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    reader.read(rs);
+                }
+            }
+        }
+    }
+
+    /** One row of the per-row query, as the statistics and the baseline model see it. */
+    private static Statistics.Obs observation(ResultSet rs, CompiledSql.Output out, Dataset dataset, CheckedQuery q)
+            throws SQLException {
+        Map<String, Object> key = null;
+        if (!out.keys().isEmpty()) {
+            key = new LinkedHashMap<>();
+            for (KeyColumns kc : out.keys()) {
+                Object value = keyValue(rs, kc, dataset);
+                if (value == null) {
+                    key = null;
+                    break;
+                }
+                key.put(kc.label(), value);
+            }
+        }
+        Boolean hit = out.hasK() ? rs.getBoolean("measure") : null;
+        BigDecimal value = out.hasMean() ? rs.getBigDecimal("measure") : null;
+        ScenarioModel.Row model = null;
+        if (out.hasK()) {
+            Map<String, Object> inputs = new LinkedHashMap<>();
+            ResultSetMetaData meta = rs.getMetaData();
+            for (int i = 1; i <= meta.getColumnCount(); i++) {
+                String name = meta.getColumnLabel(i);
+                if (name.matches("bx\\d+")) {
+                    Object v = rs.getObject(i);
+                    inputs.put(name, v instanceof java.sql.Array a ? (Object[]) a.getArray() : v);
+                }
+            }
+            Format format = q.format() != null ? q.format() : Format.fromWord(rs.getString("model_format"));
+            Integer map = q.grain() == Grain.Kind.MAPS ? rs.getInt("model_map") : null;
+            Double eloA = q.controlStrength() ? rs.getDouble("model_elo_a") : null;
+            Double eloB = q.controlStrength() ? rs.getDouble("model_elo_b") : null;
+            model = new ScenarioModel.Row(rs.getLong("model_team_a"), rs.getLong("model_team_b"), format,
+                    rs.getString("model_seq"), map, eloA, eloB, inputs);
+        }
+        return new Statistics.Obs(rs.getLong("series_id"), key, hit, value, model);
     }
 
     private static Row row(ResultSet rs, CompiledSql.Output out, Dataset dataset) throws SQLException {

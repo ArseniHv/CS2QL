@@ -12,8 +12,12 @@ import java.util.regex.Pattern;
  * {@link #executable()} with {@code ?}, binding {@link #executableParams()}, which repeats a value wherever its
  * number repeats. The result has one row per group (one row without {@code group by}) with the columns that
  * {@code output} describes.
+ *
+ * <p>{@code rows}, for a rate or an average, is the per-row query the statistics read: one row per included row,
+ * ordered by series, with the measure, the group keys, the model columns ({@code model_*}) and the baseline
+ * model's inputs ({@code bx1}, ...). It's null for a count, and in the per-row query itself.
  */
-public record CompiledSql(String text, List<Param> params, Output output) {
+public record CompiledSql(String text, List<Param> params, Output output, CompiledSql rows) {
 
     private static final Pattern PARAM = Pattern.compile("\\$(\\d+)");
 

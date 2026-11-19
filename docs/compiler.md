@@ -60,7 +60,7 @@ Unknown teams get up to three "did you mean" suggestions. An alias shared by sev
 ### What runs
 Every query in the language parses and gets full semantic analysis, so all of the errors in `docs/examples.md` (G01 to G13) are reported. Planning and SQL cover filters, `rate`, `count`, `avg`, one or two group keys, `map[n]` fields, `teams`, scores, sets, both grains, every `pov` role, every team function, patterns, history and `veto[k]` (Milestone 4).
 
-Only `control strength` stops at planning, with **E901**, a temporary code, until Milestone 5.
+Every valid v1 query plans. E901, the temporary code of Milestones 3 and 4, is gone.
 
 ### SQL shape
 One CTE per stage, named after the stage:
@@ -92,7 +92,7 @@ Missing data is never dropped silently:
 The text and JSON both report exclusions, and W105 says so. `core/src/test/resources/golden/` has the generated SQL for each example.
 
 ## Results
-`n`, `k`, `rate`, `mean`, groups, exclusions, warnings, the date range, the canonical form and hash, the SQL and the permalink. `ci` and `baseline` stay `null` until Milestone 5.
+`n`, `k`, `rate`, `mean`, groups, exclusions, warnings, the date range, the canonical form and hash, the SQL and the permalink. Since Milestone 5 it also has `ci`, `baseline` and `strength_strata` (see "Statistics" below).
 
 | Warning | When |
 |---|---|
@@ -113,3 +113,16 @@ The text and JSON both report exclusions, and W105 says so. `core/src/test/resou
 | `GoldenSqlTest` | core | Generated SQL for the 16 examples without `control strength` and 11 extra cases (X05 to X08 are Q05, Q12, Q13 and Q14 without it). Accept changes with `./gradlew :core:test -PupdateGolden=true`, then review the diff |
 | `DifferentialTest` | cli | All 20 examples, compiled and run, match their hand-written SQL on a seeded synthetic dataset, group by group and exclusion reason by reason (Testcontainers, runs in CI). Q05, Q12, Q13 and Q14 run without `control strength`, since every synthetic team is rated. Also the JSON contract, determinism and exit codes |
 | `PrototypeReferenceTest` | cli | Q01 gives 198/394, Q02 708/904 and Q03 74/466 from the CLI on the prototype, and 17 examples match their hand-written SQL there; Q05 (Elo), Q17, Q18 and Q19 give E501. Local only, since the CSV can't be committed |
+
+## Statistics (Milestone 5)
+
+For a rate or an average the generator emits a second query, the **per-row query** (`CompiledSql.rows`, shown as `evidence.rows.sql`). It has the same CTEs as the counts query, but `base` adds the model columns (`model_team_a`, `model_team_b`, `model_format`, `model_seq`, the played maps' winners as an `A`/`B` string, `model_map` at maps grain, and `model_elo_a`/`model_elo_b` with `control strength`), and `measured` adds the baseline model's inputs (`bx1`, ...). It returns every included row, ordered by series. The runner runs both queries in one read-only transaction and checks that the per-row query has exactly `n` rows.
+
+- `core/model/ScenarioModel` decides which parts of `measure`, `where` and the keys depend on this series' map results. The fixed parts inside those become inputs. Per row it enumerates the format's map sequences (2, 6 or 20) and gives P(measure | where, keys, role), with team A winning each map with probability 1/2 or from Elo. Planning an input must not add a column, join or parameter to the counts query; the planner checks this.
+- `stats` has no dependencies: `Wilson`, `ClusterBootstrap`, `Significance` (exact binomial and Poisson-binomial tests, the cluster-robust score test), `BenjaminiHochberg`, `Seeds` and `Normal`.
+- `cli/Statistics` puts them together per result and group, and writes the verdict. W104, W108 and W111 come from here.
+
+```bash
+cli/build/install/cs2ql/bin/cs2ql -e "series bo3 pov t = map[2].winner where score = 2-1 measure map[3].winner = t control strength"
+```
+
