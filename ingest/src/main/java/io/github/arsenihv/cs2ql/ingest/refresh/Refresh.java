@@ -41,8 +41,13 @@ public final class Refresh {
         }
     }
 
-    /** The built dataset and the snapshot it came from, with the requests each step took. */
-    public record Built(Dataset dataset, Snapshot snapshot, UnaryOperator<String> titles, int listingRequests,
+    /**
+     * The built dataset and the snapshot it came from, with the requests each step took. {@code pageTitles} maps old
+     * page titles to current ones by the move log (match pages, events); {@code teamTitles} maps team titles by the
+     * checked redirects.
+     */
+    public record Built(Dataset dataset, Snapshot snapshot, UnaryOperator<String> pageTitles,
+                        UnaryOperator<String> teamTitles, int listingRequests,
                         int moveRequests, int revisionRequests, int newRevisions, int networkRequests) {
     }
 
@@ -74,7 +79,7 @@ public final class Refresh {
             owned.put(page, listing.pages().get(page));
         }
         Snapshot snapshot = new Snapshot(now, now, listing.events(), owned, listing.timezones(),
-                List.copyOf(moves), null);
+                List.copyOf(moves), null, null);
 
         RevisionStore store = new RevisionStore(paths.revisions());
         int newPages = 0;
@@ -104,18 +109,28 @@ public final class Refresh {
         int requests = store.fetch(client, LiquipediaClient.CS_API, "counterstrike", pages);
         List<Long> tz = store.missing("commons", List.of(s.timezones().revId()));
         requests += store.fetch(client, LiquipediaClient.COMMONS_API, "commons", tz);
-        Built built = build(client, paths, s);
+        Built built = build(client, paths, s, true);
         int teamRequests = client.networkRequests() - before - requests;
-        out.printf("revision requests %d, team-code requests %d%n", requests, teamRequests);
-        return new Built(built.dataset(), built.snapshot(), built.titles(), plan.listingRequests(),
+        out.printf("revision requests %d, team-code and redirect requests %d; %d team titles renamed by redirects%n",
+                requests, teamRequests, built.snapshot().teamRedirects().size());
+        return new Built(built.dataset(), built.snapshot(), built.pageTitles(), built.teamTitles(),
+                plan.listingRequests(),
                 plan.moveRequests(), requests, pages.size() + tz.size(), client.networkRequests());
     }
 
     /**
-     * Builds the version from a snapshot and the stored revisions, with no page requests. Team codes not expanded
-     * yet go to the network unless the client is offline, in which case the build fails, as a rebuild should.
+     * Builds the version from a snapshot and the stored revisions, offline: a rebuild uses the team redirects the
+     * snapshot recorded, and fails if a revision, a team expansion or the redirects are missing.
      */
     public static Built build(LiquipediaClient client, Paths paths, Snapshot s) {
+        return build(client, paths, s, false);
+    }
+
+    /**
+     * As {@link #build(LiquipediaClient, Paths, Snapshot)}; with {@code live}, team codes not expanded yet and the
+     * team redirects of a new snapshot are fetched.
+     */
+    static Built build(LiquipediaClient client, Paths paths, Snapshot s, boolean live) {
         RevisionStore store = new RevisionStore(paths.revisions());
         EventCatalog catalog = EventCatalog.of(s.events(), s.pages().keySet());
         SortedMap<String, String> texts = new TreeMap<>();
@@ -127,9 +142,18 @@ public final class Refresh {
             texts.put(page, store.content("counterstrike", rev));
         }
         String zones = store.content("commons", s.timezones().revId());
-        UnaryOperator<String> titles = Moves.resolver(s.moves());
+        UnaryOperator<String> moves = Moves.resolver(s.moves());
+        if (s.teamRedirects() == null && !live) {
+            throw new IllegalStateException("The snapshot has no checked team redirects; run a live refresh instead");
+        }
+        SortedMap<String, String> redirects = new TreeMap<>();
         TeamResolver resolver = new TeamResolver(client, paths.teamCache());
-        Dataset d = LiquipediaIngest.build(catalog, zones, texts, resolver, titles).dataset();
-        return new Built(d, s.withSchema(d.schemaName()), titles, 0, 0, 0, 0, client.networkRequests());
+        Dataset d = LiquipediaIngest.build(catalog, zones, texts, resolver, teams -> {
+            redirects.putAll(s.teamRedirects() != null ? s.teamRedirects()
+                    : Redirects.check(client, Redirects.candidates(teams, moves)));
+            return Redirects.resolver(redirects);
+        }).dataset();
+        return new Built(d, s.withSchema(d.schemaName()).withTeamRedirects(redirects), moves,
+                Redirects.resolver(redirects), 0, 0, 0, 0, client.networkRequests());
     }
 }

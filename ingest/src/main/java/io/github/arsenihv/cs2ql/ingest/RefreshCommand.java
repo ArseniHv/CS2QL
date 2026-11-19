@@ -84,7 +84,7 @@ final class RefreshCommand {
                 return 0;
             }
             if (current != null && current.startsWith("lp_")) {
-                ChangeReport.Report report = ChangeReport.compare(c, current, d, built.titles());
+                ChangeReport.Report report = ChangeReport.compare(c, current, d, built.pageTitles(), built.teamTitles());
                 ChangeReport.print(report, out);
                 kaggle(versions, current, d, out);
                 if (report.stop() && !a.contains("--accept-changes")) {
@@ -99,11 +99,28 @@ final class RefreshCommand {
             out.println("dry run: nothing loaded");
             return 0;
         }
+        keepDefault(url, user, password, out);
         DatasetLoader.Result result = new DatasetLoader(url, user, password).load(d);
         out.println("loaded " + result.schema() + " (sha256 " + result.hash() + "), not the default yet. Check it with"
                 + " the CLI (-d " + result.schema() + "), then: ./gradlew :ingest:run --args=\"promote "
                 + result.schema() + "\"");
         return 0;
+    }
+
+    /**
+     * With no version promoted yet, the newest Liquipedia version is the default, so loading a new one would make it
+     * the default before anyone checked it. Promoting the current default first records the status quo.
+     */
+    static void keepDefault(String url, String user, String password, PrintStream out) throws SQLException {
+        try (Connection c = DriverManager.getConnection(url, user, password)) {
+            List<DatasetVersions.Version> versions = DatasetVersions.list(c);
+            String current = DatasetVersions.defaultVersion(versions);
+            if (current != null && versions.stream().allMatch(v -> v.promotedAt() == null)) {
+                DatasetVersions.promote(c, current);
+                out.println("promoted the current default " + current + " first, so the new version doesn't replace it"
+                        + " on load");
+            }
+        }
     }
 
     /** The Kaggle cross-check, when the Kaggle file in data/ is newer than the default version. */

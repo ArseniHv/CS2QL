@@ -21,8 +21,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 /** Builds a dataset version from Liquipedia: events, match pages, team codes, validation, aliases. */
@@ -45,16 +47,18 @@ public final class LiquipediaIngest {
         String zonesText = PageFetcher.one(client, LiquipediaClient.COMMONS_API, Timezones.MODULE_TITLE);
         Map<String, String> texts = new LinkedHashMap<>();
         PageFetcher.fetch(client, catalog.matchPages(), texts::put);
-        return build(catalog, zonesText, texts, new TeamResolver(client, teamCacheFile), UnaryOperator.identity());
+        return build(catalog, zonesText, texts, new TeamResolver(client, teamCacheFile),
+                pages -> UnaryOperator.identity());
     }
 
     /**
      * Builds from given inputs, as the monthly refresh does from a snapshot. {@code pageTexts} holds the wikitext of
-     * the catalog's match pages, in the order to parse them. {@code teamTitle} maps a team page title from a team-code
-     * expansion to its current title, applying page moves, so a moved team page stays one team.
+     * the catalog's match pages, in the order to parse them. Once every team code is resolved, {@code teamTitles} gets
+     * the team page titles the expansions point to and returns the map from such a title to its current one, so a
+     * renamed team page stays one team.
      */
     public static Report build(EventCatalog catalog, String timezonesText, Map<String, String> pageTexts,
-                               TeamResolver resolver, UnaryOperator<String> teamTitle) {
+                               TeamResolver resolver, Function<SortedSet<String>, UnaryOperator<String>> teamTitles) {
         Timezones zones = Timezones.parse(timezonesText);
         List<String> pages = catalog.matchPages();
         List<RawMatch> raw = new ArrayList<>();
@@ -77,6 +81,7 @@ public final class LiquipediaIngest {
             }
         }
         resolver.resolveAll();
+        UnaryOperator<String> teamTitle = teamTitles.apply(resolver.pages());
 
         BiFunction<String, LocalDate, Optional<TeamResolver.Team>> team = (code, date) -> resolver.resolve(code, date)
                 .map(t -> new TeamResolver.Team(teamTitle.apply(t.page()), t.name()));

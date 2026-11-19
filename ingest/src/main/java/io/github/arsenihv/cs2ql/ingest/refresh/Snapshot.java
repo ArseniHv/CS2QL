@@ -23,9 +23,12 @@ import tools.jackson.databind.json.JsonMapper;
  * @param timezones  the revision of {@code Module:Timezone/Data} on the commons wiki
  * @param moves      every page move since CS2's release in namespace 0, oldest first
  * @param schema     the dataset version built from it, e.g. lp_1a2b3c4d5e6f
+ * @param teamRedirects team page titles the move log renamed that the wiki redirected when the snapshot was built,
+ *                   with their targets ({@link Redirects}); null until the build has checked them
  */
 public record Snapshot(String listedAt, String movesUntil, SortedMap<String, List<String>> events,
-                       SortedMap<String, Page> pages, Page timezones, List<Moves.Move> moves, String schema) {
+                       SortedMap<String, Page> pages, Page timezones, List<Moves.Move> moves, String schema,
+                       SortedMap<String, String> teamRedirects) {
 
     /** A page and the revision it was read at. */
     public record Page(long pageId, long revId) {
@@ -34,7 +37,11 @@ public record Snapshot(String listedAt, String movesUntil, SortedMap<String, Lis
     private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
 
     public Snapshot withSchema(String schema) {
-        return new Snapshot(listedAt, movesUntil, events, pages, timezones, moves, schema);
+        return new Snapshot(listedAt, movesUntil, events, pages, timezones, moves, schema, teamRedirects);
+    }
+
+    public Snapshot withTeamRedirects(SortedMap<String, String> redirects) {
+        return new Snapshot(listedAt, movesUntil, events, pages, timezones, moves, schema, redirects);
     }
 
     public void write(Path file) {

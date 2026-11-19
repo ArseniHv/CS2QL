@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -99,6 +100,13 @@ public final class TeamResolver {
             return Optional.of(c);
         }
         return Optional.ofNullable(cache.get(key(code, date)));
+    }
+
+    /** Every team page title a resolved expansion points to, sorted. */
+    public SortedSet<String> pages() {
+        SortedSet<String> out = new TreeSet<>();
+        cache.values().forEach(t -> out.add(t.page()));
+        return out;
     }
 
     /** Codes whose page differs between dates, resolved per date. */

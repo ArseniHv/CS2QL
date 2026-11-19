@@ -198,7 +198,7 @@ What it does, in order:
 1. **Live listing**, never from the request cache: CS2 events with their tier, LAN and status categories, then every match page with its latest revision id (`generator=categorymembers&prop=info`), then the revision of `Module:Timezone/Data` on the commons wiki. The hidden match category holds 19,619 pages (November 2026), most of them CS:GO-era. Only pages owned by a finished CS2 event go into the snapshot, about 4,700.
 2. **Move log** (`list=logevents&letype=move`, namespace 0) from where the previous refresh stopped. The first refresh reads from CS2's release (2023-09-27).
 3. **Revisions by id**: only revisions not yet in `data/liquipedia_revisions/` are fetched, 50 per request (`revids=`). A revision never changes, so this store never expires.
-4. **Team codes**: only new (code, date) pairs are expanded, 30 s apart. Page moves map old team titles from cached expansions to the current titles, so a moved team page stays one team.
+4. **Team codes**: only new (code, date) pairs are expanded, 30 s apart. A cached expansion can still name a team's old page title. Team titles that the move log would rename are checked live in one `redirects=1` request per 50 titles, and a title becomes its new one only if the wiki redirects it today. The move log alone gets this wrong: editors sometimes move a page aside and create a new one under the old title (Metizport), or move a page into an archive title. The checked redirects go into the snapshot, so a rebuild needs no network.
 5. **Offline build** of the whole version from the snapshot, with Elo over the full history and the same settings. The snapshot goes to `data/liquipedia_snapshots/<version>.json`.
 6. **Change report** against the current default version, then a load. The new version is **not** made the default.
 
@@ -220,11 +220,14 @@ Measured on 2026-11-19 with `--list-only`:
 - Move log since 2023-09-27: 11 requests for 1,816 moves.
 - Wall time: 4 minutes at one request per 2.5 s.
 
-The first full refresh fetches every owned page, because no revision is stored yet. That's about 95 batches of 50 and about 115 MB. Later refreshes fetch only changed revisions. That's expected to be 5 to 25 batches; replace this estimate with the number from the second real run. New team pairs add 30 s per batch of expansions.
+First full refresh, measured on 2026-11-19: 190 requests in 10.5 minutes. That was 82 listing requests, 11 for the move log, 95 revision batches (4,653 pages) and 2 team-code batches. A rerun an hour later took 84 requests in 4.5 minutes: the listing, 1 move-log request, no revisions and 1 redirect check (29 team titles). So the listing is the fixed cost of a refresh. Later refreshes add only the revisions that changed. The page-edit study (`research/refresh/page-edits.md`) suggests 5 to 25 batches a month; replace that with the first monthly run's number. New team pairs add 30 s per batch of expansions.
+
+The first refresh stopped at 5.54% changed series, all of them team renames, before renames were checked against the wiki's redirects and kept out of the share (`docs/decisions.md`, 2026-11-19). The rerun found 52 added series, 27 changed (events of new subpages taking over matches by longest title prefix, such as `Winline Star Series` to `Winline Star Series/Season 4`), 0 removed, and 2,665 renamed only, from 24 team renames. The headline numbers moved by 0.01 points. It loaded as `lp_5786f7df2c0b`, which isn't promoted yet.
 
 ### Reading the report
 
 - **Series added, removed and changed**, by match id, with up to 10 examples. Each change lists the fields that differ (date, event, format, teams, score, winner, maps). Loose matches have ids that start with their page title, and page moves are applied to them, so a moved page isn't counted as removed and added.
+- **Renamed only**: series that match once the team redirects and event moves are applied to the old version. They're listed with a count per rename, and they don't count toward the stop.
 - **Rejections by reason**, before and now. A jump in one reason, such as "no round scores", points at a parser problem.
 - **Headline numbers**: the map 1 winner's BO3 win rate and the decider rate, before and now. They should move by a fraction of a point.
 - **Elo calibration on the new months**: log loss and Brier on established ratings after the old version's last date. Coin flip is 0.6931; the tuned test log loss was 0.6478.
@@ -242,7 +245,7 @@ Check the new version with the CLI (`-d lp_<hash>`), then make it the default:
 ./gradlew :ingest:run --args="promote lp_<hash>"
 ```
 
-Promotion sets `promoted_at` (migration V3), and the version promoted most recently is the default. With none promoted, the newest Liquipedia version is the default. To roll back, promote the previous version again. The API re-reads the version list within a minute. Permalinks name their own version and never change.
+Promotion sets `promoted_at` (migration V3), and the version promoted most recently is the default. With none promoted, the newest Liquipedia version is the default. So before the first refresh loads a version, it promotes the current default; otherwise loading would make the unchecked version the default. To roll back, promote the previous version again. The API re-reads the version list within a minute. Permalinks name their own version and never change.
 
 ### Known limits
 
