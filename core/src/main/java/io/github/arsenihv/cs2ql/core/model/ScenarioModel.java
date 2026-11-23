@@ -275,6 +275,21 @@ public final class ScenarioModel {
      * {@code pA}. NaN if no sequence satisfies the conditions, which can't happen for a row the data really has.
      */
     public double conditional(Row row, double pA) {
+        return conditional(row, pA, false);
+    }
+
+    /**
+     * {@link #conditional(Row, double)}, also holding the {@link #measuredTeam(Row) measured team} at the row's
+     * real one. Strength strata group rows by that team's Elo gap, and in {@code winner = map[1].winner} the
+     * measured team is whoever won map 1, so a stratum's expected rate must be that team's chance after winning
+     * map 1, not an average over both possible map 1 winners. A no-op when the measured team doesn't depend on
+     * the results.
+     */
+    public double conditionalOnMeasuredTeam(Row row, double pA) {
+        return conditional(row, pA, true);
+    }
+
+    private double conditional(Row row, double pA, boolean holdMeasured) {
         requireBaseline();
         Format format = row.format();
         Scenario actual = new Scenario(row, row.seq());
@@ -282,6 +297,7 @@ public final class ScenarioModel {
         // A role taken from the results is held at the row's team: Q12 asks about this map 2 winner, so its
         // baseline is that team's chance, not an average over whoever might have won map 2.
         Long team = roleDepends ? role(actual) : null;
+        Long measured = holdMeasured ? measuredTeam(actual) : null;
         double num = 0;
         double den = 0;
         for (String seq : sequences(format)) {
@@ -290,7 +306,8 @@ public final class ScenarioModel {
             }
             Scenario s = new Scenario(row, seq);
             if (!isTrue(eval(query.where(), s, true)) || !keyValues(s).equals(keys)
-                    || roleDepends && !java.util.Objects.equals(role(s), team)) {
+                    || roleDepends && !java.util.Objects.equals(role(s), team)
+                    || holdMeasured && !java.util.Objects.equals(measuredTeam(s), measured)) {
                 continue;
             }
             double p = probability(seq, pA);
@@ -321,11 +338,16 @@ public final class ScenarioModel {
      */
     public Long measuredTeam(Row row) {
         requireBaseline();
+        return measuredTeam(new Scenario(row, row.seq()));
+    }
+
+    private Long measuredTeam(Scenario s) {
         if (!(query.measure() instanceof TExpr.Compare c)) {
             return null;
         }
+        Row row = s.row();
         TExpr team = isWinner(c.left()) ? c.right() : c.left();
-        Object v = eval(team, new Scenario(row, row.seq()), false);
+        Object v = eval(team, s, false);
         return v instanceof Long id && (id == row.teamA() || id == row.teamB()) ? id : null;
     }
 

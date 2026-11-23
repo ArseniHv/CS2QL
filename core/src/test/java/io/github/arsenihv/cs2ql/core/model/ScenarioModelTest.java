@@ -68,6 +68,22 @@ class ScenarioModelTest {
     }
 
     @Test
+    void strataHoldTheMeasuredTeamWhenResultsChooseIt() {
+        ScenarioModel m = model("series bo3 measure winner = map[1].winner control strength");
+        double p = 0.3;  // team A is the underdog
+        // Averaged over who wins map 1: p(1 − (1−p)²) + (1−p)(1 − p²).
+        double overall = p * (1 - (1 - p) * (1 - p)) + (1 - p) * (1 - p * p);
+        assertEquals(overall, m.conditional(row(Format.BO3, "ABB"), p), 1e-12);
+        // A stratum by the map 1 winner's gap: A won map 1, so A's chance of one more map, 1 − (1−p)².
+        assertEquals(1 - (1 - p) * (1 - p), m.conditionalOnMeasuredTeam(row(Format.BO3, "ABB"), p), 1e-12);
+        assertEquals(1 - p * p, m.conditionalOnMeasuredTeam(row(Format.BO3, "BAB"), p), 1e-12);
+        // With a fixed measured team, holding it changes nothing.
+        ScenarioModel any = model("series bo3 pov t = any measure winner = t control strength");
+        assertEquals(any.conditional(row(Format.BO3, "BB", 1L), p),
+                any.conditionalOnMeasuredTeam(row(Format.BO3, "BB", 1L), p), 1e-12);
+    }
+
+    @Test
     void strengthGivesTheBo3Formula() {
         ScenarioModel m = model("series bo3 pov t = any measure winner = t control strength");
         double p = 0.6;

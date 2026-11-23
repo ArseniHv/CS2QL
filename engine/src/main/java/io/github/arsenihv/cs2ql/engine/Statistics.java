@@ -179,11 +179,15 @@ final class Statistics {
             p = Significance.clustered(residuals);
         }
         return new Partial(ci, mean(coin), strength ? mean(elo) : Double.NaN, p, null,
-                strength ? strata(rows, elo) : List.of(), observed, 0);
+                strength ? strata(rows) : List.of(), observed, 0);
     }
 
-    /** Rows by the measured team's Elo gap over its opponent, cut at {@link #GAP_EDGES}. */
-    private List<Result.Stratum> strata(List<Obs> rows, double[] expected) {
+    /**
+     * Rows by the measured team's Elo gap over its opponent, cut at {@link #GAP_EDGES}. A stratum's expected rate
+     * holds the measured team fixed ({@link ScenarioModel#conditionalOnMeasuredTeam}): when it comes from the
+     * results, as the map 1 winner does, the row is in the stratum because that team won map 1.
+     */
+    private List<Result.Stratum> strata(List<Obs> rows) {
         int buckets = GAP_EDGES.length + 1;
         long[] n = new long[buckets];
         long[] k = new long[buckets];
@@ -202,7 +206,7 @@ final class Statistics {
             }
             n[b]++;
             k[b] += o.hit() ? 1 : 0;
-            sum[b] += expected[i];
+            sum[b] += model.conditionalOnMeasuredTeam(m, ScenarioModel.eloProbability(m.eloA(), m.eloB()));
         }
         List<Result.Stratum> out = new ArrayList<>();
         for (int b = 0; b < buckets; b++) {
