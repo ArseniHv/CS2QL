@@ -339,7 +339,7 @@ Every error and warning has a code, a line and column, and where possible a hint
 | W108 | Several groups, so p-values are adjusted with Benjamini-Hochberg |
 | W109 | A team in `measure` isn't required to play |
 | W110 | History starts at the start of the dataset. Without match times, same-day order is a fixed tie-break |
-| W111 | The strength rate for a series result treats maps as independent, which overstates favourites by about 2 points (added in Milestone 5) |
+| W111 | The strength rate for a series result treats maps as independent, which overstates favourites by about 2 points (added in Milestone 5). A gap smaller than that reads "no clear sign of a difference" in the verdict (Milestone 8) |
 
 `docs/examples.md` lists queries that must trigger these.
 

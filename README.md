@@ -90,6 +90,8 @@ flowchart LR
 
 How it's checked: differential tests against hand-written SQL, jqwik property tests against an independent evaluator on generated datasets, golden SQL files, and the [reference results](docs/reference-results.md), all on real PostgreSQL through Testcontainers. See [docs/verification.md](docs/verification.md). The [technical write-up](docs/writeup.md) covers the compiler design and the hardest SQL problem.
 
+As an outside check, ten questions went to both CS2QL and HLTV's AI assistant, HLTV Brain ([comparison](research/launch/brain-comparison.md)). Vitality's head-to-head against Spirit and its per-map record since 2025 matched exactly, series for series and map for map, and the headline rates agreed within about a point, even though the two use different data sources. CS2QL answered in seconds, where Brain took 15 to 170 seconds.
+
 ## Running it locally
 
 You need Java 21 and Docker. In Git Bash, or any POSIX shell:

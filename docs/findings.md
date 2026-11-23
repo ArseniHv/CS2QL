@@ -72,7 +72,7 @@ where tier = S and (event contains "Major" or event = "PGL/2024/Copenhagen"
 measure winner = map[1].winner
 ```
 
-Across the five CS2 Majors in the data (Copenhagen 2024, Shanghai 2024, Austin 2025, Budapest 2025 and Cologne 2026; main events only), the map 1 winner won **73.9%** of BO3s (164 of 222; 67.7% to 79.2%). That's consistent with the 75% coin-flip baseline (p = 0.70), and below the 80.2% across all tiers. With `score = 2-1` it's 43.7% (45 of 103; 34.5% to 53.3%, p = 0.24).
+Across the five CS2 Majors in the data (Copenhagen 2024, Shanghai 2024, Austin 2025, Budapest 2025 and Cologne 2026; every stage of each Major, qualifiers excluded), the map 1 winner won **73.9%** of BO3s (164 of 222; 67.7% to 79.2%). That's consistent with the 75% coin-flip baseline (p = 0.70), and below the 80.2% across all tiers. With `score = 2-1` it's 43.7% (45 of 103; 34.5% to 53.3%, p = 0.24).
 
 At the top level, where teams are closer in strength, there's no sign that map 1 decides more than the format already does. The sample is small, though: the interval still allows anything up to about 79%.
 

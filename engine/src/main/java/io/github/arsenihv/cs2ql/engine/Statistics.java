@@ -252,9 +252,30 @@ final class Statistics {
             return "no baseline: " + part.noBaseline();
         }
         boolean strength = query.controlStrength();
-        String v = verdict(part.rate(), strength ? part.strength() : part.coin(), strength, p, adjusted);
-        return strength && seriesWinnerBias(query) ? v + ". The strength rate itself overstates favourites in series"
-                + " results by about 2 points (W111)" : v;
+        if (strength && seriesWinnerBias(query)) {
+            return biasedStrengthVerdict(part.rate(), part.strength(), p, adjusted);
+        }
+        return verdict(part.rate(), strength ? part.strength() : part.coin(), strength, p, adjusted);
+    }
+
+    /** The known error of the strength rate for series results (W111): 64.5% observed against 66.5% expected. */
+    static final double W111_BIAS = 0.02;
+
+    /**
+     * The verdict for a series result under {@code control strength}, where the strength rate itself is off by about
+     * {@link #W111_BIAS} (docs/decisions.md, "Verdicts within the W111 bias"). A gap smaller than that bias isn't
+     * read as a finding, however small its p-value: the p-value assumes the strength rate is exact.
+     */
+    static String biasedStrengthVerdict(double observed, double expected, double p, boolean adjusted) {
+        double gap = Math.abs(observed - expected);
+        if (p < ALPHA && gap < W111_BIAS) {
+            return "no clear sign of a difference from the strength-expected rate of " + percent(expected) + ": the gap ("
+                    + String.format(Locale.ROOT, "%.1f", gap * 100) + " points) is within that rate's known error of"
+                    + " about 2 points for series results (W111). " + (adjusted ? "Adjusted " : "") + pText(p)
+                    + " would hold only if the strength rate were exact";
+        }
+        return verdict(observed, expected, true, p, adjusted) + ". The strength rate itself overstates favourites in"
+                + " series results by about 2 points (W111)";
     }
 
     /**
