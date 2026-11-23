@@ -1,5 +1,6 @@
 package io.github.arsenihv.cs2ql.api;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -27,10 +28,12 @@ public class QueryController {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final QueryService service;
+    private final UsageCounter usage;
     private final String examples;
 
-    public QueryController(QueryService service) {
+    public QueryController(QueryService service, UsageCounter usage) {
         this.service = service;
+        this.usage = usage;
         try (InputStream in = QueryController.class.getResourceAsStream("/examples.json")) {
             this.examples = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
@@ -40,9 +43,10 @@ public class QueryController {
 
     /** Body {@code {"query": "...", "dataset": "lp_..."}}, dataset optional. 200 with a result, 422 with errors. */
     @PostMapping(path = "/query", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<String> query(@RequestBody String body) {
+    public ResponseEntity<String> query(@RequestBody String body, HttpServletRequest request) {
         JsonNode req = parse(body);
         QueryService.Run run = service.run(text(req, "query"), text(req, "dataset"));
+        count("query", run, request);
         return ResponseEntity.status(run.ok() ? 200 : 422).body(run.json());
     }
 
@@ -55,9 +59,11 @@ public class QueryController {
 
     /** A permalink: the stored query, run again on its own dataset version. */
     @GetMapping("/r/{hash}/{version}")
-    public ResponseEntity<String> permalink(@PathVariable String hash, @PathVariable String version) {
+    public ResponseEntity<String> permalink(@PathVariable String hash, @PathVariable String version,
+                                            HttpServletRequest request) {
         String text = service.permalink(hash, version).orElseThrow(() -> QueryService.notFound(hash, version));
         QueryService.Run run = service.run(text, version);
+        count("permalink", run, request);
         return ResponseEntity.ok().header("Cache-Control", "public, max-age=3600").body(run.json());
     }
 
@@ -99,6 +105,10 @@ public class QueryController {
         err.put("message", message);
         return ResponseEntity.status(HttpStatus.valueOf(status)).contentType(MediaType.APPLICATION_JSON)
                 .body(JSON.writeValueAsString(root));
+    }
+
+    private void count(String kind, QueryService.Run run, HttpServletRequest request) {
+        usage.record(kind, run.result(), request.getRemoteAddr(), request.getHeader("User-Agent"));
     }
 
     private JsonNode parse(String body) {

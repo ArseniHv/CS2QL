@@ -111,6 +111,55 @@ class ApiTest {
         assertTrue(newest.compareTo(fifth) >= 0, "newest first");
     }
 
+    private HttpResponse<String> send(String path, String body, String userAgent) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("User-Agent", userAgent);
+        b = body == null ? b.GET() : b.header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static long scalar(String sql, Object... args) throws Exception {
+        try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
+                POSTGRES.getPassword());
+             java.sql.PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) {
+                ps.setObject(i + 1, args[i]);
+            }
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0;
+            }
+        }
+    }
+
+    @Test
+    void countsUsageWithoutStoringWhoAsked() throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        String visitors = "SELECT visitors FROM cs2ql_app.visitors_daily WHERE day = ?";
+        long before = scalar(visitors, today);
+
+        String q = query("series bo5 measure winner = map[2].winner");
+        HttpResponse<String> r = send("/api/query", q, "usage-test-a");
+        assertEquals(200, r.statusCode(), r.body());
+        send("/api/query", q, "usage-test-a");
+        JsonNode result = JSON.readTree(r.body());
+        String hash = result.path("query").path("hash").asString().substring("sha256:".length());
+        assertEquals(200, send("/api" + result.path("permalink").asString(), null, "usage-test-b").statusCode());
+        assertEquals(422, send("/api/query", query("series bo3 measure winner = map[3].winner"), "usage-test-a")
+                .statusCode());
+
+        String count = "SELECT n FROM cs2ql_app.usage_daily WHERE day = ? AND kind = ? AND query_hash = ? AND ok = ?";
+        assertEquals(2, scalar(count, today, "query", hash, true));
+        assertEquals(1, scalar(count, today, "permalink", hash, true));
+        assertTrue(scalar(count, today, "query", "", false) >= 1, "failed queries are counted without a hash");
+        assertEquals(before + 2, scalar(visitors, today), "two user agents, two visitors");
+        // Nothing that identifies the client reaches the database.
+        assertEquals(0, scalar("""
+                SELECT count(*) FROM information_schema.columns WHERE table_schema = 'cs2ql_app'
+                AND table_name IN ('usage_daily', 'visitors_daily')
+                AND column_name NOT IN ('day', 'kind', 'dataset', 'query_hash', 'ok', 'n', 'visitors')"""));
+    }
+
     @Test
     void reportsCompileErrorsWithPositions() throws Exception {
         HttpResponse<String> r = post("/api/query", query("series bo3\nmeasure winner = map[3].winner"));

@@ -9,7 +9,9 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
-RUN npm test && npm run build
+# The site's address for link previews (compose.prod.yaml passes https://<domain>); empty keeps URLs relative.
+ARG CS2QL_PUBLIC_URL=""
+RUN npm test && CS2QL_PUBLIC_URL="$CS2QL_PUBLIC_URL" npm run build
 
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src

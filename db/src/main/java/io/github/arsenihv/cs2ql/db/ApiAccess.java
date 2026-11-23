@@ -87,6 +87,9 @@ public final class ApiAccess {
         try (Statement s = c.createStatement()) {
             s.execute("GRANT USAGE ON SCHEMA " + APP_SCHEMA + " TO " + role);
             s.execute("GRANT SELECT, INSERT ON " + APP_SCHEMA + ".permalinks TO " + role);
+            // Usage counts are upserts: INSERT ... ON CONFLICT DO UPDATE needs SELECT and UPDATE too.
+            s.execute("GRANT SELECT, INSERT, UPDATE ON " + APP_SCHEMA + ".usage_daily, " + APP_SCHEMA
+                    + ".visitors_daily TO " + role);
         }
         return schemas;
     }

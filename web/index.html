@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="A typed query language for pro Counter-Strike 2 series statistics, with sample size, confidence interval, baseline and the matches behind every number." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Link previews (Reddit, Discord, LinkedIn). Image URLs must be absolute: vite.config.ts fills in
+         __PUBLIC_URL__ from CS2QL_PUBLIC_URL at build time (compose.prod.yaml passes https://<domain>). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CS2QL" />
+    <meta property="og:title" content="CS2QL: questions about pro CS2 series, with honest statistics" />
+    <meta property="og:description" content="Ask about map 1, momentum, streaks or head-to-heads. Every answer shows the sample size, a 95% interval, the right baseline and the matches behind it." />
+    <meta property="og:image" content="__PUBLIC_URL__/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="CS2QL: the map 1 winner wins 80.2% of BO3s, against a coin-flip baseline of 75%" />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>CS2QL</title>
   </head>
   <body>

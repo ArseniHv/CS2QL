@@ -26,7 +26,7 @@ class ApiAccessTest {
     static void start() throws SQLException {
         POSTGRES.start();
         Migrations.migrate(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), "lp_000000000001");
-        assertEquals(1, ApiAccess.migrateApp(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
+        assertEquals(2, ApiAccess.migrateApp(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
         try (Connection c = owner()) {
             assertFalse(ApiAccess.ensureRole(c, "cs2ql_api", null));  // no password: not created
             assertTrue(ApiAccess.ensureRole(c, "cs2ql_api", PASSWORD));
@@ -74,6 +74,11 @@ class ApiAccessTest {
             assertThrows(SQLException.class, () -> s.execute("CREATE TABLE public.x (i int)"));
             assertThrows(SQLException.class, () -> s.execute("DELETE FROM cs2ql_app.permalinks"));
             assertThrows(SQLException.class, () -> s.execute("UPDATE cs2ql_app.permalinks SET query_text = ''"));
+            // Usage counts can be added to, never deleted.
+            s.execute("INSERT INTO cs2ql_app.visitors_daily (day, visitors) VALUES (DATE '2026-01-01', 1) "
+                    + "ON CONFLICT (day) DO UPDATE SET visitors = cs2ql_app.visitors_daily.visitors + 1");
+            assertThrows(SQLException.class, () -> s.execute("DELETE FROM cs2ql_app.usage_daily"));
+            assertThrows(SQLException.class, () -> s.execute("DELETE FROM cs2ql_app.visitors_daily"));
         }
     }
 

@@ -51,6 +51,10 @@ function Credits({ datasets }: { datasets: DatasetInfo | null }) {
         CS2QL is a non-commercial project, MIT-licensed code. No betting features, no predictions.
         If you hold rights to data shown here and want it removed, open an issue on the repository.
       </p>
+      <p>
+        Privacy: no cookies, no trackers, no accounts. The server counts queries per day, and visitors per day
+        by a hash whose key changes daily and is never stored. IP addresses aren't stored.
+      </p>
     </footer>
   );
 }

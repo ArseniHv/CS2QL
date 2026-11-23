@@ -54,6 +54,23 @@ The client is the remote address. Behind Caddy, it's the forwarded address (`CS2
 
 **Database role.** The API connects as `cs2ql_api`, never as the owner (`db/ApiAccess`). The role can SELECT every dataset version and SELECT and INSERT permalinks. It can't change data, can't create tables, has its own 20 s statement timeout and allows at most 20 connections. Queries also run in read-only transactions with the 10 s timeout. User values are always bind parameters. `ingest migrate` creates the role when `CS2QL_API_DB_PASSWORD` is set, and every load grants the new version to it.
 
+## Usage counts
+
+`UsageCounter` counts each query run (`POST /api/query`) and each permalink view (`GET /api/r/...`) into `cs2ql_app.usage_daily`: day, kind, dataset version, query hash (empty when the query didn't compile), whether it compiled, and a count. Checks, rows and examples aren't counted.
+
+Distinct visitors per day go into `cs2ql_app.visitors_daily`. A visitor is an HMAC-SHA256 of the client address and user agent, under a random key that exists only in the API's memory and changes at midnight UTC. Only the count is written. The hashes are dropped with the key, so visits can't be linked across days, and no address can be recovered. A restart picks a new key, so someone seen before and after a restart counts twice: the visitor count is an upper bound. At most 200,000 visitors a day are remembered.
+
+Nothing that identifies a person is stored: no IP addresses, user agents, cookies or query texts beyond the permalinks that already exist. Caddy keeps no access log (`deploy/Caddyfile` has no `log` directive). The web app's footer says so. A failed count is logged and dropped; it never fails the request.
+
+Reading them on the server (`docs/deploy.md`, "Usage counts"):
+
+```sql
+SELECT day, sum(n) FILTER (WHERE kind = 'query') AS queries,
+       sum(n) FILTER (WHERE kind = 'permalink') AS permalink_views
+FROM cs2ql_app.usage_daily GROUP BY day ORDER BY day;
+SELECT day, visitors FROM cs2ql_app.visitors_daily ORDER BY day;
+```
+
 ## Errors
 
 Refusals have one shape: `{"error": {"code": "rate_limited", "message": "Too many queries. Try again in 4 s."}}`. The codes are `empty_query`, `bad_request`, `query_too_long`, `no_dataset`, `no_permalink`, `bad_page`, `rate_limited`, `busy`, `timeout` and `internal`. A 500 says only "Something went wrong on the server". The cause goes to the server log.
