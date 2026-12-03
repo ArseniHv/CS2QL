@@ -93,6 +93,36 @@ Measured on 2026-11-19 on `lp_9ca9818f5795` (64,451 series, 126,338 played maps)
 
 Q17 and Q20 spend under 0.8 s in SQL but 1 to 2.6 s in total. The rest is the cluster bootstrap over all 64k series. The next step, if the web app needs it, is to resample groups of identical clusters with multinomial counts. That's statistically the same bootstrap and much faster, but it changes every bootstrap interval, so it needs a decision. Second: `maps(t)` still uses a correlated subquery over `maps` (Q04, 0.4 s) where it could read `team_series.map_seq`. That would change the golden SQL.
 
+## Load test
+
+Measured on 2026-12-02 on `lp_5786f7df2c0b`, locally. The production API image ran at 2 CPUs with 1 GB, PostgreSQL 18 ran at 1 CPU, and there was no proxy, roughly the Cloud Run + Neon setup in `docs/deploy.md`. The rate limits were raised for the test, since every virtual user comes from one address. Same laptop as above. Run it with
+
+```bash
+./gradlew :cli:loadtest --args="--url http://localhost:18080 --users 1,4,8,16,32 --seconds 20"
+```
+
+`LoadTest` sends `POST /api/query` from N virtual users at once for 20 s per step, **with no pause between requests**, so N users stand for many more real visitors, who read results between queries. The mix:
+- half are the site's 10 examples, answered from the result cache after their first run;
+- 35% are a light query with a random start date, so it misses the cache;
+- 15% are a heavy one: a history query with `control strength` and a cluster bootstrap, also with a random date.
+
+Seeds are fixed, so a rerun sends the same requests.
+
+| Users | Requests | Per second | p50 (ms) | p95 (ms) | p99 (ms) | Max (ms) | 200 | 503 busy |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 28 | 1.4 | 582 | 2,137 | 4,133 | 4,133 | 28 | 0 |
+| 4 | 61 | 2.9 | 1,071 | 4,094 | 4,201 | 4,201 | 61 | 0 |
+| 8 | 101 | 4.2 | 80 | 5,789 | 7,084 | 7,686 | 101 | 0 |
+| 16 | 144 | 5.6 | 75 | 7,997 | 8,962 | 9,303 | 127 | 17 |
+| 32 | 310 | 12.0 | 88 | 6,191 | 8,701 | 9,357 | 236 | 74 |
+
+What it shows:
+- **Up to 8 back-to-back users, nothing fails.** Cached examples answer in about 80 ms. Queries the cache hasn't seen take seconds, and the heavy ones dominate the tail.
+- **From 16 users, the 4-query limit refuses work.** Requests that wait 5 s for a slot get 503 "busy": 12% at 16 users, 24% at 32. That's the limit working as designed (`docs/api.md`, "Limits"): it keeps the server responsive instead of letting queries pile up.
+- **The database CPU is the bottleneck for new queries.** The p50 at 1 and 4 users (0.6 to 1.1 s) comes from queries that miss the cache.
+
+Not measured yet: the live server, which waits for the deploy, and a mix with pauses between requests like real visitors. Tuning the limit and the wait comes after a live run (`PLAN.md`, Milestone 9).
+
 ## Known limits
 
 - **The evaluator shares the spec with the compiler.** If `docs/language.md` is ambiguous, both can agree on the wrong reading. The hand-written SQL and the reference results are the other checks.
@@ -100,4 +130,4 @@ Q17 and Q20 spend under 0.8 s in SQL but 1 to 2.6 s in total. The rest is the cl
 - **Same-day ordering isn't tested by properties,** since generated series each get their own day. Real data breaks ties by start time and source order (`CLAUDE.md` gotchas).
 - **Strength baselines** are checked against hand-written SQL on synthetic data, not by an independent model, and they inherit the independent-maps gap (W111).
 - **Reference and Kaggle checks need local files**, so CI doesn't run them.
-- **Benchmarks are from one laptop** with a warm database cache and one user at a time. Concurrent load is untested.
+- **Benchmarks are from one laptop** with a warm database cache. The load test above ran locally with CPU limits; the live server isn't measured yet.

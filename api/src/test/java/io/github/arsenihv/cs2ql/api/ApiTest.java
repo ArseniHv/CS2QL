@@ -161,6 +161,16 @@ class ApiTest {
     }
 
     @Test
+    void setsSecurityHeadersWithoutAProxy() throws Exception {
+        HttpResponse<String> r = get("/api/datasets");
+        assertEquals(SecurityHeadersFilter.CSP, r.headers().firstValue("Content-Security-Policy").orElse(""));
+        assertEquals("nosniff", r.headers().firstValue("X-Content-Type-Options").orElse(""));
+        assertEquals("DENY", r.headers().firstValue("X-Frame-Options").orElse(""));
+        // Plain HTTP here, so no HSTS: browsers ignore it on HTTP, and it must not pin a local server to HTTPS.
+        assertTrue(r.headers().firstValue("Strict-Transport-Security").isEmpty());
+    }
+
+    @Test
     void reportsCompileErrorsWithPositions() throws Exception {
         HttpResponse<String> r = post("/api/query", query("series bo3\nmeasure winner = map[3].winner"));
         assertEquals(422, r.statusCode());

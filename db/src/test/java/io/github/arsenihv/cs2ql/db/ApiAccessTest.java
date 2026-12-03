@@ -83,6 +83,28 @@ class ApiAccessTest {
     }
 
     @Test
+    void anOwnerWithoutSuperuserCanSetUpTheApiRole() throws SQLException {
+        // Neon's database owner can create roles but isn't a superuser. Since PostgreSQL 16 such an owner may not
+        // touch the SUPERUSER attribute at all, so an unconditional NOSUPERUSER made migrate fail there.
+        try (Connection c = owner(); Statement s = c.createStatement()) {
+            s.execute("CREATE ROLE managed_owner LOGIN PASSWORD 'owner-pw' CREATEROLE");
+        }
+        try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), "managed_owner", "owner-pw")) {
+            assertTrue(ApiAccess.ensureRole(c, "managed_api", "api-pw"));
+            assertTrue(ApiAccess.ensureRole(c, "managed_api", "api-pw"));  // and again, as every migrate does
+        }
+        try (Connection c = owner(); Statement s = c.createStatement();
+             java.sql.ResultSet rs = s.executeQuery("SELECT rolsuper, rolcreaterole, rolconnlimit, rolconfig::text"
+                     + " FROM pg_roles WHERE rolname = 'managed_api'")) {
+            assertTrue(rs.next());
+            assertFalse(rs.getBoolean(1));
+            assertFalse(rs.getBoolean(2));
+            assertEquals(20, rs.getInt(3));
+            assertTrue(rs.getString(4).contains("statement_timeout=20s"), rs.getString(4));
+        }
+    }
+
+    @Test
     void rejectsUnsafeRoleNames() {
         assertThrows(IllegalArgumentException.class, () -> ApiAccess.requireRole("api; DROP TABLE x"));
     }
