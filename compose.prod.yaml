@@ -1,4 +1,4 @@
-# Production on one small VPS (docs/deploy.md): PostgreSQL, the API with the web app, and Caddy for HTTPS.
+# Production on one small VPS: PostgreSQL, the API with the web app, and Caddy for HTTPS.
 #   cp deploy/env.example .env   # then fill in the values
 #   docker compose -f compose.prod.yaml up -d --build
 # Only Caddy publishes ports. The database and the API are reachable from inside this network only.

@@ -19,7 +19,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Load test against a running API (PLAN.md Milestone 9, docs/verification.md "Load test"). Each virtual user sends
+ * Load test against a running API (docs/verification.md, "Load test"). Each virtual user sends
  * queries back to back with no pause, so N users stand for far more real visitors, who read between queries.
  *
  * <p>The mix: half the requests are the site's examples, which the API answers from its result cache after the

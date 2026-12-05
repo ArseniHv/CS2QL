@@ -22,7 +22,7 @@ import java.util.Objects;
 
 /**
  * The statistics layer: from the per-row query's rows to each result's interval, baselines, p-value and verdict
- * (CLAUDE.md "Statistics rules", docs/result-json.md).
+ * (docs/compiler.md, "Statistics"; docs/result-json.md).
  * <ul>
  *   <li>Intervals: Wilson for a rate over independent rows; otherwise, and for every average, a percentile cluster
  *   bootstrap over series with {@value ClusterBootstrap#RESAMPLES} resamples, seeded from the query hash and dataset
@@ -280,7 +280,7 @@ final class Statistics {
 
     /**
      * Whether the strength rate is for a series result, which the independent-maps model overstates for favourites
-     * (CLAUDE.md "Gotchas", docs/elo.md): {@code winner = X} at series grain, in a format with more than one map.
+     * (docs/elo.md): {@code winner = X} at series grain, in a format with more than one map.
      */
     static boolean seriesWinnerBias(CheckedQuery q) {
         return q.controlStrength() && q.grain() == Grain.Kind.SERIES && q.format() != Format.BO1

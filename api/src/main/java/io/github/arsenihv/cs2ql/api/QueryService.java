@@ -209,7 +209,8 @@ public class QueryService {
             ps.setString(3, r.text());
             ps.executeUpdate();
         } catch (SQLException e) {
-            throw new IllegalStateException("Can't store the permalink", e);
+            // The answer stands without its permalink: a full or read-only database must not fail every query.
+            org.slf4j.LoggerFactory.getLogger(QueryService.class).warn("Permalink not stored: {}", e.toString());
         }
     }
 

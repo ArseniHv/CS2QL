@@ -161,6 +161,22 @@ class ApiTest {
     }
 
     @Test
+    void refusesLargeOrLengthlessBodiesBeforeReadingThem() throws Exception {
+        String big = "{\"query\":\"" + "a".repeat(70_000) + "\"}";
+        HttpResponse<String> large = post("/api/query", big);
+        assertEquals(413, large.statusCode());
+        assertTrue(large.body().contains("request_too_large"), large.body());
+        // No Content-Length (a chunked body): refused, since its size can't be known up front.
+        HttpResponse<String> chunked = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                        + "/api/query")).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofInputStream(
+                        () -> new java.io.ByteArrayInputStream(query("series measure count").getBytes(
+                                java.nio.charset.StandardCharsets.UTF_8)))).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(411, chunked.statusCode(), chunked.body());
+    }
+
+    @Test
     void setsSecurityHeadersWithoutAProxy() throws Exception {
         HttpResponse<String> r = get("/api/datasets");
         assertEquals(SecurityHeadersFilter.CSP, r.headers().firstValue("Content-Security-Policy").orElse(""));

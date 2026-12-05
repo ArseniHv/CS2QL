@@ -13,7 +13,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * The security headers Caddy sets in front of the API (deploy/Caddyfile), set by the API itself as well, so a
- * platform without Caddy (Cloud Run, docs/deploy.md) serves them too. Caddy's own values replace these where it
+ * platform without Caddy (such as Cloud Run) serves them too. Caddy's own values replace these where it
  * runs, and they're the same. HSTS goes only on HTTPS requests; behind a proxy that needs
  * {@code server.forward-headers-strategy=native}.
  */

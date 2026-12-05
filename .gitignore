@@ -41,5 +41,5 @@ CLAUDE.md
 .jqwik-database
 .claude/launch.json
 
-# Database dumps (docs/deploy.md): data, never committed
+# Database dumps made when deploying: data, never committed
 *.dump

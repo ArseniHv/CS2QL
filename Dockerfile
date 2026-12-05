@@ -23,7 +23,7 @@ RUN chmod +x gradlew \
 FROM eclipse-temurin:21-jre AS api
 RUN useradd --system --uid 10001 --no-create-home cs2ql
 COPY --from=build /src/api/build/libs/api.jar /tmp/api.jar
-# Faster cold starts (docs/deploy.md, "Cloud Run"): unpack the jar and record a class-data archive from a
+# Faster cold starts for scale-to-zero hosting such as Cloud Run: unpack the jar and record a class-data archive from a
 # training start that stops once the context is ready, without touching the database.
 RUN java -Djarmode=tools -jar /tmp/api.jar extract --destination /app/api && rm /tmp/api.jar  && java -XX:ArchiveClassesAtExit=/app/api.jsa -Dspring.context.exit=onRefresh -jar /app/api/api.jar
 USER cs2ql

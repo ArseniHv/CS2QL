@@ -1,6 +1,6 @@
 # Do old Liquipedia match pages stay as they are?
 
-Input for the monthly refresh design (PLAN.md, Milestone 7). Script: `research/refresh/page_edits.py`, run 2026-11-17 against `lp_9ca9818f5795`. It read the latest revision timestamp of every page in the hidden match category, about 10 listing requests and no content. It then read the last few revisions of 15 seeded random pages.
+Input for the monthly refresh design (docs/ingest.md, "Monthly refresh"). Script: `research/refresh/page_edits.py`, run 2026-11-17 against `lp_9ca9818f5795`. It read the latest revision timestamp of every page in the hidden match category, about 10 listing requests and no content. It then read the last few revisions of 15 seeded random pages.
 
 ## Latest edit, counted from the owning event's last series
 

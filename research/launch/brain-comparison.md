@@ -31,7 +31,7 @@ Brain works on HLTV's data and CS2QL on Liquipedia's, so sample sizes differ. Wh
 
 ## Actions for CS2QL
 
-1. **Done:** the Major finding said "main events only", which misdescribes Liquipedia's scope (every stage, qualifiers excluded). Fixed in `docs/findings.md` and `research/launch/posts.md`.
+1. **Done:** the Major finding said "main events only", which misdescribes Liquipedia's scope (every stage, qualifiers excluded). Fixed in `docs/findings.md` and the post drafts.
 2. **Proposed:** when W111 applies and the gap between observed and expected is smaller than the model's known bias (about 2 points), the verdict should lead with "within the strength model's known bias: no clear sign of a difference", and keep the p-value. Today questions 5 and 6 print "lower/higher than expected; chance alone rarely gives a gap this large" before the caveat. A reader can take that as a finding, and these are exactly the fatigue and hot-hand questions people will ask on launch day. It needs a `docs/decisions.md` entry. Milestone 10 is the real fix.
 3. **For the findings post:** the agreement in questions 7 and 8, and the hot-hand contrast (control by rank against control by Elo). Quote Brain's numbers with attribution, and don't frame it as "better than HLTV".
 4. **No data fix needed:** every gap is explained by coverage or definitions.

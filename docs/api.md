@@ -62,7 +62,7 @@ Distinct visitors per day go into `cs2ql_app.visitors_daily`. A visitor is an HM
 
 Nothing that identifies a person is stored: no IP addresses, user agents, cookies or query texts beyond the permalinks that already exist. Caddy keeps no access log (`deploy/Caddyfile` has no `log` directive). The web app's footer says so. A failed count is logged and dropped; it never fails the request.
 
-Reading them on the server (`docs/deploy.md`, "Usage counts"):
+Reading them, as the database owner:
 
 ```sql
 SELECT day, sum(n) FILTER (WHERE kind = 'query') AS queries,

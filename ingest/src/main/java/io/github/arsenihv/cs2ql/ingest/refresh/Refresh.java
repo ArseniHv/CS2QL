@@ -18,7 +18,7 @@ import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 
 /**
- * The monthly refresh (PLAN.md, Milestone 7; docs/ingest.md, "Monthly refresh"). It never edits a loaded version:
+ * The monthly refresh (docs/ingest.md, "Monthly refresh"). It never edits a loaded version:
  *
  * <ol>
  *   <li>A live listing of events and match pages with their latest revision ids, and the move log since the last

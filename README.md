@@ -104,7 +104,7 @@ cli/build/install/cs2ql/bin/cs2ql -e "series bo3 measure winner = map[1].winner"
 ./gradlew build                                        # all tests, needs Docker for Testcontainers
 ```
 
-Deploying: [docs/deploy.md](docs/deploy.md) (one small VPS, Docker Compose, Caddy).
+How it runs: the live site is the `api` image from the [Dockerfile](Dockerfile) on Google Cloud Run, with PostgreSQL on Neon, both on free tiers. [compose.prod.yaml](compose.prod.yaml) and [deploy/](deploy/) run the same stack on one small server, with Caddy for HTTPS.
 
 ## Prior art
 
