@@ -82,4 +82,4 @@ Pre-series Elo treats the maps of a series as independent. That overstates favou
 
 ## Reproduce it
 
-Every query above runs on the site, which shows the matches behind each number, the SQL, and a link pinned to this dataset version: `https://<domain>` *(link added at launch)*. Data: Liquipedia contributors, CC BY-SA 3.0.
+Every query above runs on the site, which shows the matches behind each number, the SQL, and a link pinned to this dataset version: https://cs2ql-454165512085.europe-west1.run.app. Data: Liquipedia contributors, CC BY-SA 3.0.

@@ -2,7 +2,7 @@
 
 A typed query language for professional Counter-Strike 2 series statistics. You write a short query, and CS2QL compiles it to PostgreSQL. The answer comes with its sample size, a 95% confidence interval, the right baseline, a plain-language verdict, the matches behind the number and the SQL that produced it.
 
-**Try it:** `https://<domain>` *(link added at launch)*
+**Try it:** https://cs2ql-454165512085.europe-west1.run.app
 
 <!-- Demo GIF, recorded from the live site at launch: ![CS2QL running a query](docs/media/demo.gif) -->
 
