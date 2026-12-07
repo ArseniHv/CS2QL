@@ -73,7 +73,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return !(path.startsWith("/api/query") || path.startsWith("/api/r/") || path.startsWith("/api/check"));
+        return !(path.startsWith("/api/query") || path.startsWith("/api/r/") || path.startsWith("/api/check")
+                || path.startsWith("/api/teams"));
     }
 
     @Override
@@ -81,7 +82,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         long now = clock.millis();
         sweep(now);
-        boolean check = request.getRequestURI().startsWith("/api/check");
+        // Team search is as cheap as a check and as frequent while typing, so it shares the checks' bucket.
+        boolean check = request.getRequestURI().startsWith("/api/check") || request.getRequestURI().startsWith("/api/teams");
         String key = (check ? "c:" : "q:") + request.getRemoteAddr();
         Bucket bucket = buckets.computeIfAbsent(key, k -> check ? new Bucket(checksPerMinute, checksPerMinute, now)
                 : new Bucket(queriesPerMinute, queryBurst, now));

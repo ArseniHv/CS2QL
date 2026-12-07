@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import io.github.arsenihv.cs2ql.core.check.SimpleCatalog;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -169,6 +170,88 @@ public class QueryService {
             throw new ApiException(413, "query_too_long",
                     "Queries are limited to " + maxLength + " characters; this one has " + text.length());
         }
+    }
+
+    /**
+     * Teams whose name or alias contains {@code q}, case-insensitively, for the question builder's autocomplete:
+     * exact matches first, then prefixes, then the rest, each by how many series the team has played. At most
+     * {@code limit} teams. The data comes from the in-memory catalog plus one cached count per version.
+     */
+    public String teams(String q, String version) {
+        String needle = q == null ? "" : q.strip().toLowerCase(java.util.Locale.ROOT);
+        if (needle.isEmpty() || needle.length() > 40) {
+            throw new ApiException(400, "bad_search", "Search for 1 to 40 characters");
+        }
+        Dataset d = dataset(version);
+        Map<Integer, Integer> played = seriesCounts(d.version());
+        record Hit(SimpleCatalog.Team team, int rank, int series, String alias) {
+        }
+        List<Hit> hits = new java.util.ArrayList<>();
+        for (SimpleCatalog.Team t : d.catalog().teams()) {
+            int rank = rank(t.name(), needle);
+            String alias = null;
+            for (String a : t.aliases()) {
+                int r = rank(a, needle);
+                if (r < rank) {
+                    rank = r;
+                    alias = a;
+                }
+            }
+            if (rank < 3) {
+                hits.add(new Hit(t, rank, played.getOrDefault(t.id(), 0), alias));
+            }
+        }
+        hits.sort(java.util.Comparator.comparingInt(Hit::rank).thenComparing(Hit::series,
+                java.util.Comparator.reverseOrder()).thenComparing(h -> h.team().name()));
+        tools.jackson.databind.node.ArrayNode out = JSON.createArrayNode();
+        for (Hit h : hits.subList(0, Math.min(8, hits.size()))) {
+            tools.jackson.databind.node.ObjectNode n = out.addObject();
+            n.put("name", h.team().name());
+            if (h.alias() != null && !h.alias().equalsIgnoreCase(h.team().name())) {
+                n.put("alias", h.alias());
+            }
+            n.put("series", h.series());
+        }
+        return JSON.writeValueAsString(out);
+    }
+
+    /** 0 for an exact match, 1 for a prefix, 2 for a substring, 3 for no match. */
+    private static int rank(String candidate, String needle) {
+        String c = candidate.toLowerCase(java.util.Locale.ROOT);
+        return c.equals(needle) ? 0 : c.startsWith(needle) ? 1 : c.contains(needle) ? 2 : 3;
+    }
+
+    private final Map<String, Map<Integer, Integer>> seriesCounts = new ConcurrentHashMap<>();
+
+    private Map<Integer, Integer> seriesCounts(String version) {
+        return seriesCounts.computeIfAbsent(version, v -> {
+            // v is a dataset version that exists (dataset() checked it), so it's safe as a schema name.
+            Map<Integer, Integer> counts = new java.util.HashMap<>();
+            try (Connection c = dataSource.getConnection();
+                 java.sql.Statement s = c.createStatement();
+                 java.sql.ResultSet rs = s.executeQuery("SELECT team_id, count(*) FROM " + v
+                         + ".team_series GROUP BY team_id")) {
+                while (rs.next()) {
+                    counts.put(rs.getInt(1), rs.getInt(2));
+                }
+            } catch (SQLException e) {
+                throw new IllegalStateException("Can't count series for " + v, e);
+            }
+            return Map.copyOf(counts);
+        });
+    }
+
+    /** What the question builder offers: the version, its maps and tiers, the formats and the date range. */
+    public String catalog(String version) {
+        Dataset d = dataset(version);
+        tools.jackson.databind.node.ObjectNode root = JSON.createObjectNode();
+        root.put("version", d.version());
+        root.putPOJO("maps", d.catalog().maps());
+        root.putPOJO("tiers", d.catalog().tiers());
+        root.putPOJO("formats", List.of("bo1", "bo3", "bo5"));
+        root.put("from", d.coverageFrom() == null ? null : d.coverageFrom().toString());
+        root.put("to", d.coverageTo() == null ? null : d.coverageTo().toString());
+        return JSON.writeValueAsString(root);
     }
 
     private Dataset dataset(String version) {

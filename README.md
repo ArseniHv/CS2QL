@@ -61,7 +61,7 @@ Replace `X` and `Y` with teams (names or aliases, such as `Vitality` or `vit`), 
 
 With `series(t, N)`, the pattern must match the whole window: `"W*"` means every one of the last N was a win. Any measure about a team winning can take `control strength`, which adds the rate expected from pre-series Elo. Picks and bans (`map[1].picker`, `first_ban(t)`) exist in the language but no public dataset has them, so on Liquipedia data they give error E501 instead of an empty result.
 
-More in [docs/examples.md](docs/examples.md) (20 checked questions) and the [language spec](docs/language.md).
+More in [docs/examples.md](docs/examples.md) (20 checked questions) and the [language spec](docs/language.md). On the site, **Build a question** turns these templates into fill-in-the-blank questions with team search, and shows the query each one becomes, so you can learn the language by changing the blanks.
 
 ## How it works
 

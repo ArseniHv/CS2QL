@@ -1,3 +1,5 @@
+import { QuestionBuilder } from "./QuestionBuilder";
+import { SyntaxGuide } from "./SyntaxGuide";
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
@@ -143,6 +145,7 @@ export function App() {
           <div className="actions">
             <button onClick={() => run()} disabled={running || !text.trim()}>{running ? "Running…" : "Run"}</button>
             <span className="muted small hide-touch">Ctrl+Enter</span>
+            <a className="small" href="#build">New here? Build a question</a>
             {ok && <button className="secondary" onClick={share}>{copied ? "Link copied" : "Share link"}</button>}
             {dataset && datasets?.default && dataset !== datasets.default && (
               <span className="small muted">
@@ -157,6 +160,13 @@ export function App() {
         {result && (ok ? <ResultCard result={result} /> : <Errors result={result} />)}
         {ok && <MatchList result={result} />}
         {ok && <ShowSql result={result} />}
+
+        <QuestionBuilder
+          dataset={dataset}
+          onRun={(q) => { setText(q); run(q, dataset); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onEdit={(q) => { setText(q); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        />
+        <SyntaxGuide onTry={(q) => { setText(q); run(q, dataset); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
 
         <section className="card examples">
           <h2>Try one</h2>

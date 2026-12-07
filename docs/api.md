@@ -12,6 +12,8 @@ The HTTP API is a thin Spring Boot layer (`api` module) over `engine`, which the
 | `GET /api/r/{hash}/{version}/rows` | `offset` (default 0), `limit` (1 to 100, default 25) | One page of the matches behind the number, newest first (see "Evidence rows") |
 | `GET /api/examples` | | The clickable examples (`api/src/main/resources/examples.json`) |
 | `GET /api/datasets` | | The versions, which one is the default, and each one's coverage and sources |
+| `GET /api/teams` | `q` (1 to 40 characters), `dataset` (optional) | Up to 8 teams whose name or alias contains `q`: exact matches first, then prefixes, then the rest, each by series played. For the question builder's autocomplete. Shares the checks' rate limit |
+| `GET /api/catalog` | `dataset` (optional) | The version's maps, tiers, formats and date range, for the question builder |
 
 A result's `permalink` is `/r/<hash>/<version>`. The web app opens that path, and the API serves it under `/api`. `<hash>` is the SHA-256 of the canonical query, so different layouts of one query share a link.
 
