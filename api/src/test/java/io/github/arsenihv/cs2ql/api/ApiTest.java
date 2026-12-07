@@ -177,6 +177,28 @@ class ApiTest {
     }
 
     @Test
+    void searchesTeamsAndListsTheCatalogForTheQuestionBuilder() throws Exception {
+        HttpResponse<String> catalog = get("/api/catalog");
+        assertEquals(200, catalog.statusCode(), catalog.body());
+        JsonNode c = JSON.readTree(catalog.body());
+        assertEquals(schema, c.path("version").asString());
+        assertFalse(c.path("maps").isEmpty());
+
+        HttpResponse<String> some = get("/api/teams?q=a");
+        assertEquals(200, some.statusCode(), some.body());
+        JsonNode hits = JSON.readTree(some.body());
+        assertTrue(hits.size() >= 1 && hits.size() <= 8, some.body());
+        String name = hits.path(0).path("name").asString();
+        assertTrue(hits.path(0).path("series").asInt() > 0);
+        // An exact name comes first, ahead of teams that only contain it.
+        HttpResponse<String> exact = get("/api/teams?q=" + java.net.URLEncoder.encode(name,
+                java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(name, JSON.readTree(exact.body()).path(0).path("name").asString(), exact.body());
+        assertEquals(400, get("/api/teams?q=").statusCode());
+        assertEquals(400, get("/api/teams?q=" + "x".repeat(41)).statusCode());
+    }
+
+    @Test
     void setsSecurityHeadersWithoutAProxy() throws Exception {
         HttpResponse<String> r = get("/api/datasets");
         assertEquals(SecurityHeadersFilter.CSP, r.headers().firstValue("Content-Security-Policy").orElse(""));

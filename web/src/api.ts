@@ -195,3 +195,29 @@ export const loadRows = (permalink: string, offset: number, limit: number) =>
 export const loadExamples = () => call<{ examples: Example[] }>("/api/examples");
 
 export const loadDatasets = () => call<DatasetInfo>("/api/datasets");
+
+export interface TeamHit {
+  name: string;
+  alias?: string;
+  series: number;
+}
+
+export interface CatalogInfo {
+  version: string;
+  maps: string[];
+  tiers: string[];
+  formats: string[];
+  from: string | null;
+  to: string | null;
+}
+
+const withDataset = (dataset: string | null, sep: string) =>
+  dataset ? `${sep}dataset=${encodeURIComponent(dataset)}` : "";
+
+/** Teams whose name or alias contains q, most-played first, for the question builder. */
+export const searchTeams = (q: string, dataset: string | null, signal?: AbortSignal) =>
+  call<TeamHit[]>(`/api/teams?q=${encodeURIComponent(q)}${withDataset(dataset, "&")}`, { signal });
+
+/** The maps, tiers, formats and date range the question builder offers. */
+export const loadCatalog = (dataset: string | null) =>
+  call<CatalogInfo>(`/api/catalog${withDataset(dataset, "?")}`);

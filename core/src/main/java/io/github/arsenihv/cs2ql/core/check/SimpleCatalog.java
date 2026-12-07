@@ -28,6 +28,7 @@ public final class SimpleCatalog implements Catalog {
     private final String version;
     private final Set<String> capabilities;
     private final String strength;
+    private final List<Team> teams;
     private final SortedMap<String, List<TeamRef>> byName = new TreeMap<>();
     private final SortedMap<String, List<TeamRef>> byAlias = new TreeMap<>();
     private final SortedMap<String, String> maps = new TreeMap<>();
@@ -38,6 +39,7 @@ public final class SimpleCatalog implements Catalog {
         this.version = version;
         this.capabilities = new TreeSet<>(capabilities);
         this.strength = strength;
+        this.teams = List.copyOf(teams);
         for (Team t : teams) {
             TeamRef ref = new TeamRef(t.id(), t.name());
             add(byName, t.name(), ref);
@@ -51,6 +53,11 @@ public final class SimpleCatalog implements Catalog {
         for (String t : tiers) {
             this.tiers.put(t.toLowerCase(Locale.ROOT), t);
         }
+    }
+
+    /** Every team with its aliases, in the order given (for search and suggestions, not for name resolution). */
+    public List<Team> teams() {
+        return teams;
     }
 
     private static void add(Map<String, List<TeamRef>> index, String key, TeamRef ref) {

@@ -81,6 +81,18 @@ public class QueryController {
         return examples;
     }
 
+    /** Team search for the question builder: {@code ?q=vit}, optionally {@code &dataset=lp_...}. */
+    @GetMapping("/teams")
+    public String teams(@RequestParam String q, @RequestParam(required = false) String dataset) {
+        return service.teams(q, dataset);
+    }
+
+    /** Maps, tiers, formats and the date range of a dataset version, for the question builder. */
+    @GetMapping("/catalog")
+    public String catalog(@RequestParam(required = false) String dataset) {
+        return service.catalog(dataset);
+    }
+
     @GetMapping("/datasets")
     public String datasets() {
         return service.datasets();
