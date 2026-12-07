@@ -4,7 +4,7 @@ A typed query language for professional Counter-Strike 2 series statistics. You 
 
 **Try it:** https://cs2ql-454165512085.europe-west1.run.app
 
-<!-- Demo GIF, recorded from the live site at launch: ![CS2QL running a query](docs/media/demo.gif) -->
+![CS2QL running a query on the live site: the map 1 winner wins 80.2% of BO3s against a 75% coin-flip baseline, and in series that go to a decider the figure drops to 49.4%, consistent with a coin flip. Then the matches behind the number and the generated SQL.](docs/media/demo.gif)
 
 ```
 series bo3

@@ -137,7 +137,7 @@ What it shows:
 - **Up to 8 back-to-back users, nothing fails,** and from 16 only 5 of 322 requests got "busy". That's fewer than locally, because each request takes longer, so fewer are in flight at once.
 - **Even cached answers take about a second.** Every request still writes to Neon (the permalink and the usage count) over the network, and Neon's smallest compute is a fraction of a CPU. Locally a cached answer took 80 ms.
 - **Throughput is about 5 to 7 requests a second,** set by the database: Neon's free compute is the bottleneck, not Cloud Run.
-- **A cold start** (the first request after a new revision) took 3.5 s before the test.
+- **Cold starts.** After 15 minutes without traffic, Cloud Run stops the instance. Measured on 2026-12-05 after 15.5 minutes idle: the API process started in 2.5 s (Spring 1.94 s, with the class-data archive and Cloud Run's start-up CPU boost), the first page load took 3.2 s against 0.2 s warm, and the first database call took 1.3 s, including Neon waking up. So the first visitor after a quiet spell waits about 3 s for the page.
 
 The 504 test queries are in the live usage counts for 2026-12-05, from one visitor; subtract them when quoting usage. Tuning the limit and the wait is a Milestone 9 item for after the launch.
 
