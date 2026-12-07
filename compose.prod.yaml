@@ -1,4 +1,4 @@
-# Production on one small VPS (docs/deploy.md): PostgreSQL, the API with the web app, and Caddy for HTTPS.
+# Production on one small VPS: PostgreSQL, the API with the web app, and Caddy for HTTPS.
 #   cp deploy/env.example .env   # then fill in the values
 #   docker compose -f compose.prod.yaml up -d --build
 # Only Caddy publishes ports. The database and the API are reachable from inside this network only.
@@ -22,7 +22,11 @@ services:
     restart: unless-stopped
 
   api:
-    build: { context: ., target: api }
+    build:
+      context: .
+      target: api
+      args:
+        CS2QL_PUBLIC_URL: https://${CS2QL_DOMAIN:?set CS2QL_DOMAIN in .env}  # link previews; rebuild after a domain change
     environment:
       CS2QL_DB_URL: jdbc:postgresql://db:5432/cs2ql
       CS2QL_API_DB_USER: cs2ql_api
@@ -30,6 +34,12 @@ services:
       CS2QL_FORWARD_HEADERS: native  # trust X-Forwarded-For from Caddy for rate limiting
     depends_on:
       db: { condition: service_healthy }
+    healthcheck:  # /api/datasets reads the database, so this checks the API and its connection
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/api/datasets"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
     read_only: true
     tmpfs: [/tmp]
     mem_limit: 1g
@@ -46,7 +56,8 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    depends_on: [api]
+    depends_on:
+      api: { condition: service_healthy }
     restart: unless-stopped
 
   # Not started by `up`. Run it for one command:

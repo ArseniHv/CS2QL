@@ -58,12 +58,47 @@ public final class ApiAccess {
                 // CREATE ROLE takes no bind parameters, so the password goes in as a quoted literal.
                 s.execute("CREATE ROLE " + role + " LOGIN PASSWORD '" + password.replace("'", "''") + "'");
             }
-            s.execute("ALTER ROLE " + role + " NOSUPERUSER NOCREATEDB NOCREATEROLE CONNECTION LIMIT "
-                    + CONNECTION_LIMIT);
+            s.execute("ALTER ROLE " + role + " CONNECTION LIMIT " + CONNECTION_LIMIT);
+            removePowers(c, s, role);
             s.execute("ALTER ROLE " + role + " SET statement_timeout = '" + ROLE_TIMEOUT + "'");
             s.execute("ALTER ROLE " + role + " SET idle_in_transaction_session_timeout = '30s'");
         }
         return true;
+    }
+
+    /**
+     * Takes away the powers the API role must never have, touching only the ones that are set. Since PostgreSQL 16
+     * only a superuser may change the SUPERUSER attribute at all, even to turn it off, and a managed database's
+     * owner (Neon) isn't one: an unconditional {@code NOSUPERUSER} fails there.
+     */
+    private static void removePowers(Connection c, Statement s, String role) throws SQLException {
+        boolean superuser;
+        boolean createdb;
+        boolean createrole;
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = ?")) {
+            ps.setString(1, role);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                superuser = rs.getBoolean(1);
+                createdb = rs.getBoolean(2);
+                createrole = rs.getBoolean(3);
+            }
+        }
+        if (superuser) {
+            try {
+                s.execute("ALTER ROLE " + role + " NOSUPERUSER");
+            } catch (SQLException e) {
+                throw new SQLException(role + " is a superuser, and only a superuser can change that: run ALTER ROLE "
+                        + role + " NOSUPERUSER as one", e);
+            }
+        }
+        if (createdb) {
+            s.execute("ALTER ROLE " + role + " NOCREATEDB");
+        }
+        if (createrole) {
+            s.execute("ALTER ROLE " + role + " NOCREATEROLE");
+        }
     }
 
     /**
@@ -87,6 +122,9 @@ public final class ApiAccess {
         try (Statement s = c.createStatement()) {
             s.execute("GRANT USAGE ON SCHEMA " + APP_SCHEMA + " TO " + role);
             s.execute("GRANT SELECT, INSERT ON " + APP_SCHEMA + ".permalinks TO " + role);
+            // Usage counts are upserts: INSERT ... ON CONFLICT DO UPDATE needs SELECT and UPDATE too.
+            s.execute("GRANT SELECT, INSERT, UPDATE ON " + APP_SCHEMA + ".usage_daily, " + APP_SCHEMA
+                    + ".visitors_daily TO " + role);
         }
         return schemas;
     }

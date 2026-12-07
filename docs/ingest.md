@@ -140,7 +140,9 @@ gradlew.bat :ingest:run --args="prototype"
   - 185 teams and 2,014 rank ratings.
 - **The check:** `ReferenceResultsTest` loads it into PostgreSQL 18 through Testcontainers, runs the SQL of Q01, Q02, Q03, Q04, Q07, Q08, Q10, Q11 and Q12 from `docs/examples.md`, plus a formats-and-deciders query, and compares every number with the reference. All 10 checks pass.
 
-## Current version: `lp_9ca9818f5795`
+## Legacy build: `lp_9ca9818f5795`
+
+The default version since 2026-11-19 is `lp_5786f7df2c0b`, from the first refresh (see "Monthly refresh" below). This section describes the last version the legacy `liquipedia` command builds.
 
 Built after the cross-check found two parsing problems:
 - **`finished` typos:** variants like `finished=t` or `ture` (84 maps) had been read as unplayed. That wrongly rejected series such as SAW vs FaZe, IEM Cologne 2024.

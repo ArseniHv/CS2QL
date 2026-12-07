@@ -40,3 +40,6 @@ CLAUDE.md
 # jqwik keeps failed-try seeds here between runs
 .jqwik-database
 .claude/launch.json
+
+# Database dumps made when deploying: data, never committed
+*.dump

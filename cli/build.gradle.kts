@@ -47,3 +47,13 @@ tasks.register<JavaExec>("bench") {
     mainClass = "io.github.arsenihv.cs2ql.cli.Bench"
     workingDir = rootDir
 }
+
+// Load test against a running API with its rate limits raised (docs/verification.md, "Load test"):
+// ./gradlew :cli:loadtest --args="--url http://localhost:18080 --users 1,4,8,16,32 --seconds 20"
+tasks.register<JavaExec>("loadtest") {
+    group = "verification"
+    description = "Sends queries from many virtual users at once and reports throughput, latency and status codes."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "io.github.arsenihv.cs2ql.cli.LoadTest"
+    workingDir = rootDir
+}

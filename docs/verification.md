@@ -93,11 +93,81 @@ Measured on 2026-11-19 on `lp_9ca9818f5795` (64,451 series, 126,338 played maps)
 
 Q17 and Q20 spend under 0.8 s in SQL but 1 to 2.6 s in total. The rest is the cluster bootstrap over all 64k series. The next step, if the web app needs it, is to resample groups of identical clusters with multinomial counts. That's statistically the same bootstrap and much faster, but it changes every bootstrap interval, so it needs a decision. Second: `maps(t)` still uses a correlated subquery over `maps` (Q04, 0.4 s) where it could read `team_series.map_seq`. That would change the golden SQL.
 
+## Load test
+
+Measured on 2026-12-02 on `lp_5786f7df2c0b`, locally. The production API image ran at 2 CPUs with 1 GB, PostgreSQL 18 ran at 1 CPU, and there was no proxy, roughly the Cloud Run + Neon setup the live site runs on. The rate limits were raised for the test, since every virtual user comes from one address. Same laptop as above. Run it with
+
+```bash
+./gradlew :cli:loadtest --args="--url http://localhost:18080 --users 1,4,8,16,32 --seconds 20"
+```
+
+`LoadTest` sends `POST /api/query` from N virtual users at once for 20 s per step, **with no pause between requests**, so N users stand for many more real visitors, who read results between queries. The mix:
+- half are the site's 10 examples, answered from the result cache after their first run;
+- 35% are a light query with a random start date, so it misses the cache;
+- 15% are a heavy one: a history query with `control strength` and a cluster bootstrap, also with a random date.
+
+Seeds are fixed, so a rerun sends the same requests.
+
+| Users | Requests | Per second | p50 (ms) | p95 (ms) | p99 (ms) | Max (ms) | 200 | 503 busy |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 28 | 1.4 | 582 | 2,137 | 4,133 | 4,133 | 28 | 0 |
+| 4 | 61 | 2.9 | 1,071 | 4,094 | 4,201 | 4,201 | 61 | 0 |
+| 8 | 101 | 4.2 | 80 | 5,789 | 7,084 | 7,686 | 101 | 0 |
+| 16 | 144 | 5.6 | 75 | 7,997 | 8,962 | 9,303 | 127 | 17 |
+| 32 | 310 | 12.0 | 88 | 6,191 | 8,701 | 9,357 | 236 | 74 |
+
+What it shows:
+- **Up to 8 back-to-back users, nothing fails.** Cached examples answer in about 80 ms. Queries the cache hasn't seen take seconds, and the heavy ones dominate the tail.
+- **From 16 users, the 4-query limit refuses work.** Requests that wait 5 s for a slot get 503 "busy": 12% at 16 users, 24% at 32. That's the limit working as designed (`docs/api.md`, "Limits"): it keeps the server responsive instead of letting queries pile up.
+- **The database CPU is the bottleneck for new queries.** The p50 at 1 and 4 users (0.6 to 1.1 s) comes from queries that miss the cache.
+
+### On the live site
+
+Measured on 2026-12-05 against https://cs2ql-454165512085.europe-west1.run.app: Cloud Run in `europe-west1` (2 CPUs, 1 GiB, one instance at most) and Neon Free in Frankfurt. The same tool and mix ran from the author's laptop in Poland, with the live rate limits raised for those few minutes and restored afterwards.
+
+| Users | Requests | Per second | p50 (ms) | p95 (ms) | p99 (ms) | Max (ms) | 200 | 503 busy |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 19 | 0.9 | 919 | 5,162 | 5,162 | 5,162 | 19 | 0 |
+| 4 | 55 | 2.5 | 1,424 | 3,441 | 3,575 | 3,575 | 55 | 0 |
+| 8 | 108 | 4.9 | 1,262 | 3,732 | 4,820 | 5,031 | 108 | 0 |
+| 16 | 146 | 5.7 | 1,971 | 6,058 | 7,476 | 8,020 | 143 | 3 |
+| 32 | 176 | 6.7 | 3,172 | 9,115 | 9,633 | 11,058 | 174 | 2 |
+
+What it shows:
+- **Up to 8 back-to-back users, nothing fails,** and from 16 only 5 of 322 requests got "busy". That's fewer than locally, because each request takes longer, so fewer are in flight at once.
+- **Even cached answers take about a second.** Every request still writes to Neon (the permalink and the usage count) over the network, and Neon's smallest compute is a fraction of a CPU. Locally a cached answer took 80 ms.
+- **Throughput is about 5 to 7 requests a second,** set by the database: Neon's free compute is the bottleneck, not Cloud Run.
+- **Cold starts.** After 15 minutes without traffic, Cloud Run stops the instance. Measured on 2026-12-05 after 15.5 minutes idle: the API process started in 2.5 s (Spring 1.94 s, with the class-data archive and Cloud Run's start-up CPU boost), the first page load took 3.2 s against 0.2 s warm, and the first database call took 1.3 s, including Neon waking up. So the first visitor after a quiet spell waits about 3 s for the page.
+
+The 504 test queries are in the live usage counts for 2026-12-05, from one visitor; subtract them when quoting usage. Tuning the limit and the wait is a Milestone 9 item for after the launch.
+
+## Security checks
+
+Run on 2026-12-05 against the live site, plus a review of the code and the whole git history. Every check is non-destructive.
+
+| Check | Result |
+|---|---|
+| SQL injection through text, team names and the `dataset` field | Text is a bind parameter and runs as plain text; a quoted team name is an unknown team (422); any schema name other than a dataset version is refused (404) |
+| Dataset and permalink paths (`../`, encoded slashes, bad hashes) | 400 or 404, with no file access or server version in the response |
+| Regular expressions in patterns | Restricted to `W`, `L` and regex operators. A nested pattern ran in 0.8 s, oversized repeats are compile errors, and every statement has a 10 s timeout |
+| Query length, body size, nesting | Queries over 2,000 characters get 413. Bodies over 64 KB get 413 **before** they're read (`RequestSizeFilter`, added after this review: the API used to read the whole body first, and Cloud Run accepts up to 32 MB). 900 nested parentheses compile fine |
+| Rate limiting | Holds at 30 queries a minute per client. Faked `X-Forwarded-For` and `Forwarded` headers, with private or public addresses, don't create new buckets: the API trusts only the platform's proxy |
+| Headers | CSP, `X-Frame-Options: DENY`, `nosniff`, a referrer policy, and HSTS on HTTPS. No CORS headers, so other sites can't read responses. Plain HTTP redirects to HTTPS |
+| Errors and hidden paths | No stack traces or messages in errors. `/actuator`, `/.git/config`, `/WEB-INF`, `application.properties` and the like all return 404 |
+| Methods and malformed input | PUT and TRACE are refused, malformed JSON gets 400, the wrong content type gets 415 |
+| Database role | The API connects as a role that can read datasets and add permalinks and usage counts, and nothing else (`ApiAccessTest`). The database owner's password never leaves the author's machine; the API's password is in Google Secret Manager |
+| Writes that can fail | A failed permalink save no longer fails the query (changed after this review), so a full or read-only database can't take every query down |
+| Front end | No raw HTML anywhere in the web app; React escapes all text |
+| Dependencies | `npm audit` finds no known vulnerabilities, including the test tools (Vitest was upgraded to 4.1.12 for that). The container runs as an unprivileged user |
+| Git history | No secrets, keys, `.env` files, dumps or data files in any commit. The only passwords are test and placeholder values |
+
+Not covered: an automated scan of the Java dependencies against the CVE database, and load from many networks at once.
+
 ## Known limits
 
 - **The evaluator shares the spec with the compiler.** If `docs/language.md` is ambiguous, both can agree on the wrong reading. The hand-written SQL and the reference results are the other checks.
 - **Generated data is simpler than real data:** four teams, no rounds, no picks or vetoes, one event, one series per day. Veto fields, rounds, maps grain and `control strength` baselines are covered by the differential tests, not the property tests.
-- **Same-day ordering isn't tested by properties,** since generated series each get their own day. Real data breaks ties by start time and source order (`CLAUDE.md` gotchas).
+- **Same-day ordering isn't tested by properties,** since generated series each get their own day. Real data breaks ties by start time and source order.
 - **Strength baselines** are checked against hand-written SQL on synthetic data, not by an independent model, and they inherit the independent-maps gap (W111).
 - **Reference and Kaggle checks need local files**, so CI doesn't run them.
-- **Benchmarks are from one laptop** with a warm database cache and one user at a time. Concurrent load is untested.
+- **Benchmarks are from one laptop** with a warm database cache. The live load test above ran from one machine, so it tests the server, not many networks at once.

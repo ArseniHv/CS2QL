@@ -26,7 +26,7 @@ class ApiAccessTest {
     static void start() throws SQLException {
         POSTGRES.start();
         Migrations.migrate(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), "lp_000000000001");
-        assertEquals(1, ApiAccess.migrateApp(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
+        assertEquals(2, ApiAccess.migrateApp(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
         try (Connection c = owner()) {
             assertFalse(ApiAccess.ensureRole(c, "cs2ql_api", null));  // no password: not created
             assertTrue(ApiAccess.ensureRole(c, "cs2ql_api", PASSWORD));
@@ -74,6 +74,33 @@ class ApiAccessTest {
             assertThrows(SQLException.class, () -> s.execute("CREATE TABLE public.x (i int)"));
             assertThrows(SQLException.class, () -> s.execute("DELETE FROM cs2ql_app.permalinks"));
             assertThrows(SQLException.class, () -> s.execute("UPDATE cs2ql_app.permalinks SET query_text = ''"));
+            // Usage counts can be added to, never deleted.
+            s.execute("INSERT INTO cs2ql_app.visitors_daily (day, visitors) VALUES (DATE '2026-01-01', 1) "
+                    + "ON CONFLICT (day) DO UPDATE SET visitors = cs2ql_app.visitors_daily.visitors + 1");
+            assertThrows(SQLException.class, () -> s.execute("DELETE FROM cs2ql_app.usage_daily"));
+            assertThrows(SQLException.class, () -> s.execute("DELETE FROM cs2ql_app.visitors_daily"));
+        }
+    }
+
+    @Test
+    void anOwnerWithoutSuperuserCanSetUpTheApiRole() throws SQLException {
+        // Neon's database owner can create roles but isn't a superuser. Since PostgreSQL 16 such an owner may not
+        // touch the SUPERUSER attribute at all, so an unconditional NOSUPERUSER made migrate fail there.
+        try (Connection c = owner(); Statement s = c.createStatement()) {
+            s.execute("CREATE ROLE managed_owner LOGIN PASSWORD 'owner-pw' CREATEROLE");
+        }
+        try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), "managed_owner", "owner-pw")) {
+            assertTrue(ApiAccess.ensureRole(c, "managed_api", "api-pw"));
+            assertTrue(ApiAccess.ensureRole(c, "managed_api", "api-pw"));  // and again, as every migrate does
+        }
+        try (Connection c = owner(); Statement s = c.createStatement();
+             java.sql.ResultSet rs = s.executeQuery("SELECT rolsuper, rolcreaterole, rolconnlimit, rolconfig::text"
+                     + " FROM pg_roles WHERE rolname = 'managed_api'")) {
+            assertTrue(rs.next());
+            assertFalse(rs.getBoolean(1));
+            assertFalse(rs.getBoolean(2));
+            assertEquals(20, rs.getInt(3));
+            assertTrue(rs.getString(4).contains("statement_timeout=20s"), rs.getString(4));
         }
     }
 

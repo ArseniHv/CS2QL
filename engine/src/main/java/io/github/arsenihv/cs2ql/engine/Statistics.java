@@ -22,7 +22,7 @@ import java.util.Objects;
 
 /**
  * The statistics layer: from the per-row query's rows to each result's interval, baselines, p-value and verdict
- * (CLAUDE.md "Statistics rules", docs/result-json.md).
+ * (docs/compiler.md, "Statistics"; docs/result-json.md).
  * <ul>
  *   <li>Intervals: Wilson for a rate over independent rows; otherwise, and for every average, a percentile cluster
  *   bootstrap over series with {@value ClusterBootstrap#RESAMPLES} resamples, seeded from the query hash and dataset
@@ -179,11 +179,15 @@ final class Statistics {
             p = Significance.clustered(residuals);
         }
         return new Partial(ci, mean(coin), strength ? mean(elo) : Double.NaN, p, null,
-                strength ? strata(rows, elo) : List.of(), observed, 0);
+                strength ? strata(rows) : List.of(), observed, 0);
     }
 
-    /** Rows by the measured team's Elo gap over its opponent, cut at {@link #GAP_EDGES}. */
-    private List<Result.Stratum> strata(List<Obs> rows, double[] expected) {
+    /**
+     * Rows by the measured team's Elo gap over its opponent, cut at {@link #GAP_EDGES}. A stratum's expected rate
+     * holds the measured team fixed ({@link ScenarioModel#conditionalOnMeasuredTeam}): when it comes from the
+     * results, as the map 1 winner does, the row is in the stratum because that team won map 1.
+     */
+    private List<Result.Stratum> strata(List<Obs> rows) {
         int buckets = GAP_EDGES.length + 1;
         long[] n = new long[buckets];
         long[] k = new long[buckets];
@@ -202,7 +206,7 @@ final class Statistics {
             }
             n[b]++;
             k[b] += o.hit() ? 1 : 0;
-            sum[b] += expected[i];
+            sum[b] += model.conditionalOnMeasuredTeam(m, ScenarioModel.eloProbability(m.eloA(), m.eloB()));
         }
         List<Result.Stratum> out = new ArrayList<>();
         for (int b = 0; b < buckets; b++) {
@@ -248,14 +252,35 @@ final class Statistics {
             return "no baseline: " + part.noBaseline();
         }
         boolean strength = query.controlStrength();
-        String v = verdict(part.rate(), strength ? part.strength() : part.coin(), strength, p, adjusted);
-        return strength && seriesWinnerBias(query) ? v + ". The strength rate itself overstates favourites in series"
-                + " results by about 2 points (W111)" : v;
+        if (strength && seriesWinnerBias(query)) {
+            return biasedStrengthVerdict(part.rate(), part.strength(), p, adjusted);
+        }
+        return verdict(part.rate(), strength ? part.strength() : part.coin(), strength, p, adjusted);
+    }
+
+    /** The known error of the strength rate for series results (W111): 64.5% observed against 66.5% expected. */
+    static final double W111_BIAS = 0.02;
+
+    /**
+     * The verdict for a series result under {@code control strength}, where the strength rate itself is off by about
+     * {@link #W111_BIAS} (docs/decisions.md, "Verdicts within the W111 bias"). A gap smaller than that bias isn't
+     * read as a finding, however small its p-value: the p-value assumes the strength rate is exact.
+     */
+    static String biasedStrengthVerdict(double observed, double expected, double p, boolean adjusted) {
+        double gap = Math.abs(observed - expected);
+        if (p < ALPHA && gap < W111_BIAS) {
+            return "no clear sign of a difference from the strength-expected rate of " + percent(expected) + ": the gap ("
+                    + String.format(Locale.ROOT, "%.1f", gap * 100) + " points) is within that rate's known error of"
+                    + " about 2 points for series results (W111). " + (adjusted ? "Adjusted " : "") + pText(p)
+                    + " would hold only if the strength rate were exact";
+        }
+        return verdict(observed, expected, true, p, adjusted) + ". The strength rate itself overstates favourites in"
+                + " series results by about 2 points (W111)";
     }
 
     /**
      * Whether the strength rate is for a series result, which the independent-maps model overstates for favourites
-     * (CLAUDE.md "Gotchas", docs/elo.md): {@code winner = X} at series grain, in a format with more than one map.
+     * (docs/elo.md): {@code winner = X} at series grain, in a format with more than one map.
      */
     static boolean seriesWinnerBias(CheckedQuery q) {
         return q.controlStrength() && q.grain() == Grain.Kind.SERIES && q.format() != Format.BO1
