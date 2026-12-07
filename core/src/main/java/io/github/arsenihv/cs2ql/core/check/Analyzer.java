@@ -2,6 +2,7 @@ package io.github.arsenihv.cs2ql.core.check;
 
 import io.github.arsenihv.cs2ql.core.Diagnostic;
 import io.github.arsenihv.cs2ql.core.Format;
+import io.github.arsenihv.cs2ql.core.OutOfScope;
 import io.github.arsenihv.cs2ql.core.Span;
 import io.github.arsenihv.cs2ql.core.ast.Expr;
 import io.github.arsenihv.cs2ql.core.ast.Expr.CompareOp;
@@ -39,6 +40,8 @@ public final class Analyzer {
     public record Analysis(CheckedQuery query, List<Diagnostic> errors, List<Diagnostic> warnings) {
     }
 
+    private static final String FUNCTION_LIST = "Functions: score(t), opponent(t), maps(t), prev(t), "
+            + "days_since(prev(t)), series(t, n), streak(t), elo(t), rounds(t), picks(t), bans(t), first_ban(t).";
     private static final Set<String> FUNCTIONS = Set.of("score", "opponent", "maps", "prev", "days_since", "series",
             "streak", "elo", "picks", "bans", "first_ban", "rounds");
     private static final Set<Kind> IN_KINDS = Set.of(Kind.SCORE, Kind.FORMAT, Kind.TEAM, Kind.MAP, Kind.TIER);
@@ -440,8 +443,8 @@ public final class Analyzer {
             }
             return fieldRef(f, null, p.span());
         }
-        error("E101", "Unknown field `" + String.join(".", parts.stream().map(Name::text).toList()) + "`.", null,
-                p.span());
+        error("E101", "Unknown field `" + String.join(".", parts.stream().map(Name::text).toList()) + "`.",
+                OutOfScope.hint(parts.get(parts.size() - 1).text()), p.span());
         return new TExpr.Invalid(p.span());
     }
 
@@ -557,7 +560,9 @@ public final class Analyzer {
                 require("rounds", span);
             }
             default -> {
-                error("E101", "Unknown function `" + fn + "`.", null, c.function().span());
+                String hint = OutOfScope.hint(fn);
+                error("E101", "Unknown function `" + fn + "`.", hint != null ? hint : FUNCTION_LIST,
+                        c.function().span());
                 return new TExpr.Invalid(span);
             }
         }
@@ -687,7 +692,7 @@ public final class Analyzer {
                 if (quoted) {
                     return new TExpr.Lit(Type.TEXT, text, span);
                 }
-                error("E101", "Unknown field `" + text + "`.", null, span);
+                error("E101", "Unknown field `" + text + "`.", OutOfScope.hint(text), span);
                 return new TExpr.Invalid(span);
         }
     }
@@ -705,7 +710,11 @@ public final class Analyzer {
                 return new TExpr.Invalid(span);
             }
             case Catalog.TeamLookup.Unknown u -> {
-                if (!quoted && looksLikeVariable(text)) {
+                String outOfScope = quoted ? null : OutOfScope.hint(text);
+                if (outOfScope != null) {
+                    // A bare word that isn't a team is usually a field the language doesn't have (`stage`, `player`).
+                    error("E101", "Unknown field `" + text + "`.", outOfScope, span);
+                } else if (!quoted && looksLikeVariable(text)) {
                     error("E104", "`" + text + "` isn't bound.", variable == null
                             ? "Bind it first, for example `pov " + text + " = any`."
                             : "The pov variable is `" + variable + "`.", span);

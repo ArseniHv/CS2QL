@@ -1,6 +1,7 @@
 package io.github.arsenihv.cs2ql.core.parse;
 
 import io.github.arsenihv.cs2ql.core.Diagnostic;
+import io.github.arsenihv.cs2ql.core.OutOfScope;
 import io.github.arsenihv.cs2ql.core.Span;
 import io.github.arsenihv.cs2ql.core.ast.Query;
 import io.github.arsenihv.cs2ql.core.grammar.CS2QLLexer;
@@ -80,9 +81,32 @@ public final class QueryParser {
             String hint = null;
             if (recognizer instanceof Parser p) {
                 IntervalSet expected = e != null ? e.getExpectedTokens() : p.getExpectedTokens();
-                hint = describe(expected, p.getVocabulary());
+                hint = offendingSymbol instanceof Token t ? outOfScope(t, expected) : null;
+                if (hint == null) {
+                    hint = describe(expected, p.getVocabulary());
+                }
             }
             found.putIfAbsent(span.toString(), new Diagnostic("E001", "Syntax error: unexpected " + what + ".", hint, span));
+        }
+
+        /**
+         * A hint for something the language doesn't have, in place of the list of expected tokens: arithmetic, a
+         * second measure, or a word such as {@code order} or {@code top}. Null when the token isn't one of those.
+         */
+        private static String outOfScope(Token t, IntervalSet expected) {
+            String text = t.getText();
+            if (text == null) {
+                return null;
+            }
+            if (List.of("-", "+", "*", "/").contains(text)) {
+                return OutOfScope.ARITHMETIC;
+            }
+            // A comma where the query could end or take `group by`, but no longer `measure`: a second measure.
+            if (t.getType() == CS2QLParser.COMMA && expected != null && expected.contains(CS2QLParser.GROUP)
+                    && !expected.contains(CS2QLParser.MEASURE)) {
+                return OutOfScope.TWO_MEASURES;
+            }
+            return t.getType() == CS2QLParser.NAME ? OutOfScope.hint(text) : null;
         }
 
         private static String describe(IntervalSet expected, Vocabulary vocabulary) {
