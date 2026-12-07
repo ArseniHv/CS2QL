@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.arsenihv.cs2ql.core.Diagnostic;
+import io.github.arsenihv.cs2ql.core.OutOfScope;
 import io.github.arsenihv.cs2ql.core.ExamplesFile;
 import io.github.arsenihv.cs2ql.core.Format;
 import io.github.arsenihv.cs2ql.core.Span;
@@ -127,6 +128,26 @@ class QueryParserTest {
         assertTrue(missing.message().contains("end of the query"), missing.message());
         assertNotNull(missing.hint());
         assertTrue(missing.hint().contains("`count`"), missing.hint());
+    }
+
+    @Test
+    void explainsWhatTheLanguageDoesntHave() {
+        assertEquals(OutOfScope.ARITHMETIC, firstError("series bo3 where score = 2 - 1 measure count").hint());
+        assertEquals(OutOfScope.ARITHMETIC,
+                firstError("series pov t = any where elo(t) - elo(opponent(t)) > 200 measure winner = t").hint());
+        assertEquals(OutOfScope.ARITHMETIC, firstError("series where maps_played * 2 > 3 measure count").hint());
+        assertEquals(OutOfScope.TWO_MEASURES,
+                firstError("series bo3 measure winner = map[1].winner, avg maps_played").hint());
+        Diagnostic order = firstError("series pov t = any measure winner = t group by t order by rate");
+        assertEquals("E001", order.code());
+        assertTrue(order.hint().startsWith("Ordering"), order.hint());
+        assertTrue(firstError("series bo3 top 10 measure count").hint().startsWith("Ordering"));
+    }
+
+    @Test
+    void otherSyntaxErrorsStillSayWhatWasExpected() {
+        assertTrue(firstError("series where lan, tier = S measure count").hint().startsWith("Expected"));
+        assertTrue(firstError("series bo3 where lan measure count banana").hint().startsWith("Expected"));
     }
 
     @Test

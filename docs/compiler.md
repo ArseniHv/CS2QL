@@ -57,6 +57,8 @@ A bare name is the `pov` variable, then a field or keyword, then a value of the 
 
 Unknown teams get up to three "did you mean" suggestions. An alias shared by several teams is an error that lists them, never a guess. An unknown short lower-case name such as `t` is E104 (not bound), not E102.
 
+Things visitors try that v1 doesn't have get a hint that says so and what to ask instead (`core/OutOfScope`): arithmetic (`elo(t) - elo(...)`, `2 - 1`), a second measure after a comma, ordering words (`order by`, `top`), and words for players, rounds, event stages, rankings, odds and last meetings. A bare word of that kind that isn't a team, such as `stage`, is E101 (unknown field) rather than E102. Only hints change: codes and positions stay as before.
+
 ### What runs
 Every query in the language parses and gets full semantic analysis, so all of the errors in `docs/examples.md` (G01 to G13) are reported. Planning and SQL cover filters, `rate`, `count`, `avg`, one or two group keys, `map[n]` fields, `teams`, scores, sets, both grains, every `pov` role, every team function, patterns, history and `veto[k]` (Milestone 4).
 

@@ -53,6 +53,27 @@ class AnalyzerTest {
         return a.query();
     }
 
+    @Test
+    void unknownWordsTheLanguageDoesntHaveSayWhy() {
+        Catalog c = TestCatalogs.liquipedia();
+        Diagnostic stage = only("series where stage = \"Grand Final\" measure count", c, "E101");
+        assertEquals("Unknown field `stage`.", stage.message());
+        assertTrue(stage.hint().startsWith("Event stages"), stage.hint());
+        assertTrue(only("series pov t = any where player = \"ZywOo\" measure winner = t", c, "E101").hint()
+                .startsWith("Player statistics"));
+        assertTrue(only("maps measure pistol_won", c, "E101").hint().startsWith("Round-level"));
+        assertTrue(only("series pov t = any where last_meeting(t).won measure winner = t", c, "E101").hint()
+                .startsWith("There's no last-meeting"));
+        assertTrue(only("series pov t = any where streek(t) >= 2 measure count", c, "E101").hint()
+                .contains("streak(t)"));
+    }
+
+    @Test
+    void quotedUnknownNamesAreStillUnknownTeams() {
+        Diagnostic d = only("series where winner = \"Stage\" measure count", TestCatalogs.liquipedia(), "E102");
+        assertEquals("Unknown team `Stage`.", d.message());
+    }
+
     @TestFactory
     Stream<DynamicTest> everyQueryThatMustFailGivesItsCodes() {
         return ExamplesFile.failing().stream().map(f -> DynamicTest.dynamicTest(f.id(), () -> {

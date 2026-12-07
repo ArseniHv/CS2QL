@@ -177,6 +177,15 @@ button.template.chosen { border-color: var(--accent); outline: 2px solid var(--a
 .syntax .block dd { margin: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .chips code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; font-size: 0.85rem; }
+.syntax h3 { font-size: 1rem; margin: 20px 0 4px; }
+.recipes { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; }
+.recipes .query-preview { margin: 4px 0 0; }
+.words { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 20px; }
+.words h4 { font-size: 0.9rem; margin: 8px 0 4px; }
+.words dl { margin: 0; display: grid; gap: 6px; }
+.words dt { color: var(--kw); font-size: 0.88rem; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+.words dd { margin: 0; }
+.not-yet { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
 .template-select { display: none; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; min-height: 40px; }
 @media (max-width: 600px) {
   .templates { display: none; }
