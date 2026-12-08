@@ -23,11 +23,11 @@ function HowToRead() {
     <section className="card about" id="how-to-read">
       <h2>How to read a result</h2>
       <ul>
-        <li><b>n</b> is how many rows were counted. Below 30, treat the rate as a rough hint at most.</li>
-        <li>The <b>95% interval</b> is the range of rates the data is consistent with. Rows that aren't independent (both teams of a series, or maps of one series) get a cluster bootstrap over series, so the interval isn't too narrow.</li>
-        <li>The <b>coin-flip baseline</b> is what you'd see if every map were a coin flip. It's often not 50%: the map 1 winner wins a BO3 75% of the time by chance alone.</li>
-        <li>With <code>control strength</code>, the <b>strength baseline</b> is what pre-series Elo ratings expect. A gap from it is more interesting than a gap from the coin flip, since strong teams win more of everything.</li>
-        <li>The <b>verdict</b> says "consistent with" or "higher/lower than" a baseline. It never says why. A difference is not a cause.</li>
+        <li>The <b>count</b> (35,127 of 43,778) says how many series, maps or team results were counted. Below 30, treat the rate as a rough hint at most.</li>
+        <li><b>If maps were coin flips</b> is what pure chance would give. It's often not 50%: the map 1 winner wins a BO3 75% of the time by chance alone, so 80% is a smaller effect than it sounds.</li>
+        <li>With <code>control strength</code>, <b>what ratings expect</b> is the rate pre-series Elo ratings predict. A gap from it is more interesting than a gap from chance, since strong teams win more of everything.</li>
+        <li>The <b>likely range</b> is the 95% interval: the rates the data is consistent with. Small samples give wide ranges. When both teams of a series or several maps of one series are counted, rows aren't independent, so the range comes from a cluster bootstrap over series and isn't too narrow.</li>
+        <li>The <b>verdict</b> says whether the result is clearly higher or lower than the comparison, or shows no clear difference. "Clearly" means chance alone rarely gives a gap that large: the p-value, in the details line, is under 0.05. It never says why. A difference is not a cause.</li>
         <li><b>Excluded</b> rows had missing data, such as no previous series or no rating. They're counted and shown, never silently dropped.</li>
         <li>Every result names its dataset version. The same query on the same version always gives the same answer, and its link keeps working.</li>
       </ul>

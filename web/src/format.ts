@@ -12,11 +12,60 @@ export function count(x: number | null | undefined): string {
   return x == null ? "–" : x.toLocaleString("en-US");
 }
 
-/** p-values: very small ones as "< 0.001", others to 3 places. */
+/** p-values to 4 places, as the verdict writes them: very small ones as "< 0.0001". */
 export function pValue(p: number | null | undefined): string {
   if (p == null) return "–";
-  if (p < 0.001) return "< 0.001";
-  return p.toFixed(3);
+  if (p < 0.00005) return "< 0.0001";
+  return p.toFixed(4);
+}
+
+/** What one row is, in words: "series", "maps", or "team results" when both teams of a series are counted. */
+export function unit(grain: "series" | "maps" | undefined, independent: boolean | undefined): string {
+  if (grain === "maps") return "maps";
+  return independent === false ? "team results" : "series";
+}
+
+export type Reading = "higher" | "lower" | "no-difference" | "none";
+
+export interface VerdictText {
+  reading: Reading;
+  /** Against the strength-expected rate rather than the coin flip. */
+  strength: boolean;
+  /** A bold headline in plain words. */
+  title: string;
+  /** One word or two, for a table cell. */
+  short: string;
+  /** The engine's sentence, capitalised, with a full stop. */
+  sentence: string;
+}
+
+/**
+ * The engine's verdict read for display. The engine writes every verdict from a few fixed openings (engine
+ * Statistics.verdict), so this only picks the headline that opening means; it makes no statistical call of its own.
+ */
+export function readVerdict(verdict: string): VerdictText {
+  const v = verdict.trim();
+  const strength = v.includes("strength-expected");
+  const than = strength ? "what ratings expect" : "chance would give";
+  const from = strength ? "what ratings expect" : "chance";
+  let reading: Reading;
+  let title: string;
+  if (v.startsWith("higher than")) {
+    reading = "higher";
+    title = `Clearly higher than ${than}`;
+  } else if (v.startsWith("lower than")) {
+    reading = "lower";
+    title = `Clearly lower than ${than}`;
+  } else if (v.startsWith("consistent with") || v.startsWith("no clear sign")) {
+    reading = "no-difference";
+    title = `No clear difference from ${from}`;
+  } else {
+    reading = "none";
+    title = "No baseline to compare with";
+  }
+  const short = { higher: "higher", lower: "lower", "no-difference": "no clear difference", none: "–" }[reading];
+  const sentence = v.length === 0 ? "" : v.charAt(0).toUpperCase() + v.slice(1) + (/[.!?]$/.test(v) ? "" : ".");
+  return { reading, strength, title, short, sentence };
 }
 
 /** A group key as a short label: {"lan": true, "tier": "S"} -> "lan = true, tier = S". The missing-key group is null. */

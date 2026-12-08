@@ -117,7 +117,18 @@ button.example {
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
-.verdict { font-weight: 600; margin: 8px 0; }
+.cibar-labels { position: relative; margin-bottom: 6px; font-size: 0.78rem; }
+.cibar-label { position: absolute; white-space: nowrap; transform: translateX(-50%); }
+.cibar-label.align-start { transform: translateX(-4px); }
+.cibar-label.align-end { transform: translateX(calc(-100% + 4px)); }
+.cibar-label.mark-coin { color: var(--coin); }
+.cibar-label.mark-strength { color: var(--strength); }
+.verdict { margin: 12px 0 4px; padding-left: 10px; border-left: 3px solid var(--line); }
+.verdict.reading-higher, .verdict.reading-lower { border-left-color: var(--accent); }
+.verdict-title { font-weight: 700; margin: 0; }
+.verdict-sentence { margin: 2px 0 0; color: var(--muted); }
+.details { margin: 6px 0 10px; }
+td.reading-higher, td.reading-lower { font-weight: 600; }
 
 .table-wrap { overflow-x: auto; margin: 8px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
