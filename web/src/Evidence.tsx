@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, loadRows, type EvidenceRow, type ResultJson } from "./api";
-import { count } from "./format";
+import { count, unit } from "./format";
 
 const PAGE = 25;
 
@@ -66,7 +66,7 @@ export function MatchList({ result }: { result: ResultJson }) {
   }
   return (
     <details className="card evidence" onToggle={(e) => (e.currentTarget.open && total == null && !loading ? more() : undefined)}>
-      <summary>Matches behind the number ({count(result.evidence!.rows.count)} rows)</summary>
+      <summary>Matches behind the number ({count(result.evidence!.rows.count)} {unit(result.grain, result.rows_independent)})</summary>
       {rows.length > 0 && (
         <ol className="matches">
           {rows.map((row, i) => (

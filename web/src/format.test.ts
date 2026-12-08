@@ -1,12 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { barPosition, groupLabel, offsetOf, pct, pValue, stratumLabel } from "./format";
+import { barPosition, groupLabel, offsetOf, pct, pValue, readVerdict, stratumLabel, unit } from "./format";
 
 describe("format", () => {
+  it("reads each kind of engine verdict without judging it again", () => {
+    const higher = readVerdict("higher than the coin-flip baseline of 75.0%; chance alone rarely gives a gap this large (p < 0.0001)");
+    expect(higher.reading).toBe("higher");
+    expect(higher.title).toBe("Clearly higher than chance would give");
+    expect(higher.sentence).toBe("Higher than the coin-flip baseline of 75.0%; chance alone rarely gives a gap this large (p < 0.0001).");
+    const lower = readVerdict("lower than the strength-expected rate of 55.9%; chance alone rarely gives a gap this large (adjusted p = 0.0021). The strength rate itself overstates favourites in series results by about 2 points (W111)");
+    expect(lower.reading).toBe("lower");
+    expect(lower.strength).toBe(true);
+    expect(lower.title).toBe("Clearly lower than what ratings expect");
+    expect(lower.sentence.endsWith("(W111).")).toBe(true);
+    expect(readVerdict("consistent with the coin-flip baseline of 50.0%").title).toBe("No clear difference from chance");
+    const unclear = readVerdict("no clear sign of a difference from the strength-expected rate of 66.5%: the gap");
+    expect(unclear.reading).toBe("no-difference");
+    expect(unclear.title).toBe("No clear difference from what ratings expect");
+    expect(readVerdict("no baseline: the model and the query disagree").reading).toBe("none");
+    expect(readVerdict("consistent with the coin-flip baseline of 50.0%").short).toBe("no clear difference");
+  });
+
+  it("names rows by what they are", () => {
+    expect(unit("series", true)).toBe("series");
+    expect(unit("series", false)).toBe("team results");
+    expect(unit("maps", false)).toBe("maps");
+  });
+
   it("writes rates, p-values and missing values", () => {
     expect(pct(0.7831)).toBe("78.3%");
     expect(pct(null)).toBe("–");
-    expect(pValue(0.9598)).toBe("0.960");
-    expect(pValue(0.00001)).toBe("< 0.001");
+    expect(pValue(0.9598)).toBe("0.9598");
+    expect(pValue(0.0001)).toBe("0.0001");
+    expect(pValue(0.00001)).toBe("< 0.0001");
   });
 
   it("labels groups, including the missing-key group", () => {

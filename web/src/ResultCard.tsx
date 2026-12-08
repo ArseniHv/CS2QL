@@ -1,5 +1,5 @@
 import type { Diagnostic, Numbers, ResultJson } from "./api";
-import { barPosition, count, groupLabel, headline, pct, pValue, stratumLabel } from "./format";
+import { barPosition, count, groupLabel, headline, pct, pValue, readVerdict, stratumLabel, unit } from "./format";
 
 /** The interval as a bar on 0–100%, with the baselines marked. Rates only. */
 function CiBar({ r }: { r: Numbers }) {
@@ -7,13 +7,31 @@ function CiBar({ r }: { r: Numbers }) {
   const lo = barPosition(r.ci.low);
   const hi = barPosition(r.ci.high);
   const marks = [
-    r.baseline?.coin_flip != null && { at: r.baseline.coin_flip, label: "coin flip", cls: "mark-coin" },
-    r.baseline?.strength != null && { at: r.baseline.strength, label: "strength", cls: "mark-strength" },
+    r.baseline?.coin_flip != null && { at: r.baseline.coin_flip, label: "coin flips", cls: "mark-coin" },
+    r.baseline?.strength != null && { at: r.baseline.strength, label: "ratings expect", cls: "mark-strength" },
   ].filter(Boolean) as { at: number; label: string; cls: string }[];
+  // Labels sit above the track; one that would touch the previous label moves up a row.
+  const labels = [...marks].sort((a, b) => a.at - b.at).map((m, i, all) => {
+    const left = barPosition(m.at);
+    const row = i > 0 && left - barPosition(all[i - 1].at) < 22 ? 1 : 0;
+    const align = left < 12 ? "start" : left > 88 ? "end" : "middle";
+    return { ...m, left, row, align };
+  });
+  const rows = labels.some((l) => l.row === 1) ? 2 : labels.length > 0 ? 1 : 0;
   return (
     <div className="cibar" role="img"
       aria-label={`95% interval ${pct(r.ci.low)} to ${pct(r.ci.high)}` +
         marks.map((m) => `, ${m.label} ${pct(m.at)}`).join("")}>
+      {rows > 0 && (
+        <div className="cibar-labels" style={{ height: rows * 1.3 + "em" }} aria-hidden="true">
+          {labels.map((l) => (
+            <span key={l.label} className={`cibar-label ${l.cls} align-${l.align}`}
+              style={{ left: l.left + "%", bottom: l.row * 1.3 + "em" }}>
+              {l.label} {pct(l.at)}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="cibar-track">
         <div className="cibar-range" style={{ left: lo + "%", width: Math.max(0.6, hi - lo) + "%" }} />
         <div className="cibar-point" style={{ left: barPosition(r.rate) + "%" }} />
@@ -30,11 +48,29 @@ function CiBar({ r }: { r: Numbers }) {
 function Interval({ r }: { r: Numbers }) {
   if (r.ci == null) return <span className="muted">no interval</span>;
   const pctOrMean = (x: number) => (r.rate != null ? pct(x) : x.toFixed(2));
+  return <span>{pctOrMean(r.ci.low)} to {pctOrMean(r.ci.high)}</span>;
+}
+
+/** How the interval was computed, in a few words. */
+function method(r: Numbers): string {
+  if (r.ci == null) return "no interval";
+  return r.ci.method === "wilson"
+    ? "95% interval by Wilson score"
+    : `95% interval by cluster bootstrap over series (${count(r.ci.resamples)} resamples)`;
+}
+
+/** The technical line: interval method, exact p-value and row independence, for readers who want them. */
+function Details({ r, result }: { r: Numbers; result: ResultJson }) {
+  const parts = [method(r)];
+  if (r.baseline?.p_value != null) {
+    const against = r.baseline.strength != null ? "the strength rate" : "the coin flip";
+    parts.push(`p ${pValue(r.baseline.p_value).startsWith("<") ? "" : "= "}${pValue(r.baseline.p_value)} against ${against}`);
+  }
+  parts.push(result.rows_independent ? "independent rows" : "rows clustered by series");
   return (
-    <span>
-      {pctOrMean(r.ci.low)} to {pctOrMean(r.ci.high)}{" "}
-      <span className="muted">({r.ci.method === "wilson" ? "Wilson" : `cluster bootstrap, ${count(r.ci.resamples)} resamples`})</span>
-    </span>
+    <p className="details small muted">
+      Details: {parts.join(" · ")} · <a href="#how-to-read">What do these mean?</a>
+    </p>
   );
 }
 
@@ -79,14 +115,17 @@ export function ResultCard({ result }: { result: ResultJson }) {
   const r = result.result!;
   const kind = result.measure!.kind;
   const range = result.dataset?.date_range;
+  const rows = unit(result.grain, result.rows_independent);
+  const verdict = r.baseline ? readVerdict(r.baseline.verdict) : null;
+  const groupsUseStrength = (result.groups ?? []).some((g) => g.baseline?.strength != null);
   return (
     <section className="card result" aria-live="polite">
       <div className="headline">
         <div className="big">{headline(r, kind)}</div>
         <div className="sub">
-          {kind === "rate" && <>{count(r.k)} of {count(r.n)} {result.grain === "maps" ? "maps" : "rows"}</>}
-          {kind === "count" && <>matching {result.grain === "maps" ? "maps" : "rows"}</>}
-          {kind === "avg" && <>mean over {count(r.n)} rows</>}
+          {kind === "rate" && <>{count(r.k)} of {count(r.n)} {rows}</>}
+          {kind === "count" && <>matching {rows}</>}
+          {kind === "avg" && <>mean over {count(r.n)} {rows}</>}
           <span className="muted"> · measure {result.measure!.text}</span>
         </div>
       </div>
@@ -94,25 +133,28 @@ export function ResultCard({ result }: { result: ResultJson }) {
       {kind === "rate" && <CiBar r={r} />}
       {kind !== "count" && (
         <dl className="facts">
-          <dt>95% interval</dt><dd><Interval r={r} /></dd>
-          {r.baseline && (
-            <>
-              <dt>Coin-flip baseline</dt><dd>{r.baseline.coin_flip == null ? <span className="muted">none</span> : pct(r.baseline.coin_flip)}</dd>
-              {r.baseline.strength != null && (<><dt>Strength baseline</dt><dd>{pct(r.baseline.strength)} <span className="muted">(from pre-series Elo)</span></dd></>)}
-              <dt>p-value</dt><dd>{pValue(r.baseline.p_value)}</dd>
-            </>
-          )}
+          {r.baseline?.coin_flip != null && (<><dt>If maps were coin flips</dt><dd>{pct(r.baseline.coin_flip)}</dd></>)}
+          {r.baseline?.strength != null && (<><dt>What ratings expect</dt><dd>{pct(r.baseline.strength)} <span className="muted">(pre-series Elo)</span></dd></>)}
+          <dt>Likely range</dt><dd><Interval r={r} /></dd>
         </dl>
       )}
-      {r.baseline && <p className="verdict">{r.baseline.verdict}</p>}
+      {verdict && (
+        <div className={`verdict reading-${verdict.reading}`}>
+          <p className="verdict-title">{verdict.title}</p>
+          <p className="verdict-sentence small">{verdict.sentence}</p>
+        </div>
+      )}
+      {kind !== "count" && <Details r={r} result={result} />}
       <Strata r={r} />
 
       {result.groups && result.groups.length > 0 && (
         <div className="table-wrap">
           <table className="groups">
             <thead>
-              <tr><th>Group</th><th>n</th><th>{kind === "avg" ? "Mean" : kind === "count" ? "Count" : "Rate"}</th>
-                {kind !== "count" && <th>95% interval</th>}{kind === "rate" && <><th>Baseline</th><th>p (BH)</th></>}</tr>
+              <tr><th>Group</th><th>{rows.charAt(0).toUpperCase() + rows.slice(1)}</th>
+                <th>{kind === "avg" ? "Mean" : kind === "count" ? "Count" : "Rate"}</th>
+                {kind !== "count" && <th>Likely range</th>}
+                {kind === "rate" && <><th>{groupsUseStrength ? "Ratings expect" : "Coin flips give"}</th><th>Reading</th></>}</tr>
             </thead>
             <tbody>
               {result.groups.map((g, i) => (
@@ -124,7 +166,10 @@ export function ResultCard({ result }: { result: ResultJson }) {
                   {kind === "rate" && (
                     <>
                       <td>{pct(g.baseline?.strength ?? g.baseline?.coin_flip)}</td>
-                      <td>{pValue(g.baseline?.p_value)}</td>
+                      <td title={g.baseline?.p_value != null ? `adjusted p ${pValue(g.baseline.p_value).startsWith("<") ? "" : "= "}${pValue(g.baseline.p_value)}` : undefined}
+                        className={g.baseline ? `reading-${readVerdict(g.baseline.verdict).reading}` : undefined}>
+                        {g.baseline ? readVerdict(g.baseline.verdict).short : "–"}
+                      </td>
                     </>
                   )}
                 </tr>
@@ -142,8 +187,7 @@ export function ResultCard({ result }: { result: ResultJson }) {
       )}
       <Warnings list={result.warnings} />
       <p className="small muted">
-        {range ? <>Rows from {range.from} to {range.to}</> : <>No rows</>} · dataset {result.dataset?.version}
-        {" · "}{result.rows_independent ? "independent rows" : "rows clustered by series"}
+        {range ? <>Played from {range.from} to {range.to}</> : <>No rows</>} · dataset {result.dataset?.version}
       </p>
     </section>
   );
