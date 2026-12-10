@@ -114,7 +114,7 @@ Built 2026-11-17 from 4,651 pages. Parsing found 74,138 matches.
 
 ## Known limits
 
-- **Speed:** queries through the `team_series` view take about 1.6 s at this size (reverse sweeps, 129,000 team rows). Indexing or materialising is Milestone 6 work.
+- **Speed:** queries through the `team_series` view take about 1.6 s at this size (reverse sweeps, 129,000 team rows). `team_series` has since been materialised (migration V2, `docs/verification.md`).
 - **Strength:** Elo ratings are added from version `lp_cdb1a611b566` on (`docs/elo.md`). `lp_1af15d470c5f` has none.
 - **Rebrand detection:** each team code is checked at its first and last use only. A code that changed team in between and then changed back would be missed.
 - **Sources:** Liquipedia only. The Kaggle cross-check and the prototype dataset (for the reference results) are still to be built.

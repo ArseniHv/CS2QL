@@ -1,6 +1,6 @@
 # Result JSON, v1
 
-The CLI and the API return the same JSON. This page is the contract. Milestone 5 filled in the statistics: `ci`, `baseline` and `strength_strata`.
+The CLI and the API return the same JSON. This page is the contract.
 
 ## Rules
 

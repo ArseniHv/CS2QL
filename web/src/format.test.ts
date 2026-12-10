@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barPosition, groupLabel, offsetOf, pct, pValue, readVerdict, stratumLabel, unit } from "./format";
+import { barPosition, groupLabel, namedTeamPov, offsetOf, pct, pValue, readVerdict, stratumLabel, unit } from "./format";
 
 describe("format", () => {
   it("reads each kind of engine verdict without judging it again", () => {
@@ -11,7 +11,7 @@ describe("format", () => {
     expect(lower.reading).toBe("lower");
     expect(lower.strength).toBe(true);
     expect(lower.title).toBe("Clearly lower than what ratings expect");
-    expect(lower.sentence.endsWith("(W111).")).toBe(true);
+    expect(lower.sentence.endsWith("by about 2 points.")).toBe(true);
     expect(readVerdict("consistent with the coin-flip baseline of 50.0%").title).toBe("No clear difference from chance");
     const unclear = readVerdict("no clear sign of a difference from the strength-expected rate of 66.5%: the gap");
     expect(unclear.reading).toBe("no-difference");
@@ -58,5 +58,17 @@ describe("format", () => {
     expect(text.slice(offsetOf(text, 2, 18))).toBe("map[3].winner");
     expect(offsetOf(text, 1, 99)).toBe(10);
     expect(offsetOf(text, 9, 1)).toBeLessThanOrEqual(text.length);
+  });
+  it("finds a named pov team but not a role", () => {
+    expect(namedTeamPov("series\npov t = MOUZ\nmeasure winner = t")).toBe("MOUZ");
+    expect(namedTeamPov('series\npov t = "Team \\"X\\""\nmeasure winner = t')).toBe('Team "X"');
+    expect(namedTeamPov("series\npov t = any\nmeasure winner = t")).toBeNull();
+    expect(namedTeamPov("series bo3\npov t = map[2].winner\nmeasure map[3].winner = t")).toBeNull();
+    expect(namedTeamPov("series bo3\nmeasure winner = map[1].winner")).toBeNull();
+  });
+
+  it("keeps warning codes out of the sentence", () => {
+    expect(readVerdict("consistent with the strength-expected rate of 63.7%. The strength rate itself overstates favourites in series results by about 2 points (W111)").sentence)
+      .toBe("Consistent with the strength-expected rate of 63.7%. The strength rate itself overstates favourites in series results by about 2 points.");
   });
 });

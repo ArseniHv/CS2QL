@@ -60,9 +60,9 @@ Unknown teams get up to three "did you mean" suggestions. An alias shared by sev
 Things visitors try that v1 doesn't have get a hint that says so and what to ask instead (`core/OutOfScope`): arithmetic (`elo(t) - elo(...)`, `2 - 1`), a second measure after a comma, ordering words (`order by`, `top`), and words for players, rounds, event stages, rankings, odds and last meetings. A bare word of that kind that isn't a team, such as `stage`, is E101 (unknown field) rather than E102. Only hints change: codes and positions stay as before.
 
 ### What runs
-Every query in the language parses and gets full semantic analysis, so all of the errors in `docs/examples.md` (G01 to G13) are reported. Planning and SQL cover filters, `rate`, `count`, `avg`, one or two group keys, `map[n]` fields, `teams`, scores, sets, both grains, every `pov` role, every team function, patterns, history and `veto[k]` (Milestone 4).
+Every query in the language parses and gets full semantic analysis, so all of the errors in `docs/examples.md` (G01 to G13) are reported. Planning and SQL cover filters, `rate`, `count`, `avg`, one or two group keys, `map[n]` fields, `teams`, scores, sets, both grains, every `pov` role, every team function, patterns, history and `veto[k]`.
 
-Every valid v1 query plans. E901, the temporary code of Milestones 3 and 4, is gone.
+Every valid v1 query plans.
 
 ### SQL shape
 One CTE per stage, named after the stage:
@@ -111,7 +111,7 @@ The text and JSON both report exclusions, and W105 says so. `core/src/test/resou
 | `QueryParserTest` | core | All 20 examples and 13 must-fail queries parse; positions; syntax errors |
 | `AnalyzerTest` | core | G01 to G13 give their codes with no extra errors; guards, names, types, capabilities, warnings |
 | `CanonicalTest` | core | Layout, case, comments and aliases don't change the hash |
-| `PlannerTest` | core | Every example plans (E901 is gone since Milestone 5). W110, bound patterns, one history join per team |
+| `PlannerTest` | core | Every example plans, `control strength` included. W110, bound patterns, one history join per team |
 | `GoldenSqlTest` | core | Generated SQL for the 16 examples without `control strength` and 11 extra cases (X05 to X08 are Q05, Q12, Q13 and Q14 without it). Accept changes with `./gradlew :core:test -PupdateGolden=true`, then review the diff |
 | `DifferentialTest` | cli | All 20 examples, compiled and run, match their hand-written SQL on a seeded synthetic dataset, group by group and exclusion reason by reason (Testcontainers, runs in CI). Q05, Q12, Q13 and Q14 run without `control strength`, since every synthetic team is rated. Also the JSON contract, determinism and exit codes |
 | `DiagnosticCoverageTest` | core | One query per error site in `Analyzer` (code, message, position), and every code in the `docs/language.md` table is tested somewhere |
@@ -122,7 +122,7 @@ The text and JSON both report exclusions, and W105 says so. `core/src/test/resou
 
 Benchmarks and query plans: `./gradlew :cli:bench --args="--explain build/plans"` (`docs/verification.md`).
 
-## Statistics (Milestone 5)
+## Statistics
 
 For a rate or an average the generator emits a second query, the **per-row query** (`CompiledSql.rows`, shown as `evidence.rows.sql`). It has the same CTEs as the counts query, but `base` adds the model columns (`model_team_a`, `model_team_b`, `model_format`, `model_seq`, the played maps' winners as an `A`/`B` string, `model_map` at maps grain, and `model_elo_a`/`model_elo_b` with `control strength`), and `measured` adds the baseline model's inputs (`bx1`, ...). It returns every included row, ordered by series. The runner runs both queries in one read-only transaction and checks that the per-row query has exactly `n` rows.
 

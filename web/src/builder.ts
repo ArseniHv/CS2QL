@@ -55,12 +55,85 @@ const BO35: Slot = { key: "format", kind: "format", label: "format", initial: "b
 const ANY_FORMAT: Slot = { key: "format", kind: "format", label: "format", initial: "bo3", formats: ["bo1", "bo3", "bo5"] };
 
 export const TEMPLATES: Template[] = [
+  // Questions other stats sites can't answer come first; plain records and head-to-heads follow.
   {
     id: "team-record",
-    question: "How often does {team} win series since {since}?",
+    question: "Does {team} win more series than its ratings expect, since {since}?",
     slots: [TEAM, SINCE],
-    note: "Against a coin flip. Add control strength to the query to compare with what ratings expect.",
-    build: (v) => `series pov t = ${team(v.team)}\nwhere date >= ${v.since}\nmeasure winner = t`,
+    note: "Compared with what pre-series Elo expects for each opponent, not with a coin flip: good teams beat 50% by definition.",
+    build: (v) => `series pov t = ${team(v.team)}
+where date >= ${v.since}
+measure winner = t
+control strength`,
+  },
+  {
+    id: "team-vs-stronger",
+    question: "How does {team} do against higher-rated opponents since {since}?",
+    slots: [TEAM, SINCE],
+    note: "Higher-rated means a higher pre-series Elo. Ratings stay hidden; they're only a control.",
+    build: (v) => `series pov t = ${team(v.team)}
+where elo(opponent(t)) > elo(t) and date >= ${v.since}
+measure winner = t
+control strength`,
+  },
+  {
+    id: "team-comeback",
+    question: "How often does {team} win a BO3 after losing map 1?",
+    slots: [TEAM],
+    note: "A coin flip gives 25%; the ratings line says what a team of its strength usually manages.",
+    build: (v) => `series bo3 pov t = ${team(v.team)}
+where map[1].loser = t
+measure winner = t
+control strength`,
+  },
+  {
+    id: "map-one",
+    question: "Does the team that wins map 1 win the {format}?",
+    slots: [BO35],
+    note: "A coin flip already gives 75% in a BO3 and 69% in a BO5, not 50%.",
+    build: (v) => `series ${v.format}\nmeasure winner = map[1].winner`,
+  },
+  {
+    id: "momentum",
+    question: "Does the team that forces a decider by winning map 2 also win map 3?",
+    slots: [],
+    note: "Against what strength expects, so stronger teams don't pass for momentum.",
+    build: () => "series bo3\npov t = map[2].winner\nwhere score = 2-1\nmeasure map[3].winner = t\ncontrol strength",
+  },
+  {
+    id: "streak",
+    question: "Do teams on a winning streak of {streak}+ series win more than their strength says?",
+    slots: [{ key: "streak", kind: "number", label: "streak", initial: "3", min: 2, max: 15 }],
+    note: "Hot teams are usually strong teams; the strength baseline separates the two.",
+    build: (v) => `series\npov t = any\nwhere streak(t) >= ${v.streak}\nmeasure winner = t\ncontrol strength`,
+  },
+  {
+    id: "fatigue",
+    question: "Do teams that lost a series in the last {days} days win their next BO3 less often?",
+    slots: [{ key: "days", kind: "number", label: "days", initial: "3", min: 1, max: 30 }],
+    note: "Compared with what their ratings expect.",
+    build: (v) => `series bo3\npov t = any\nwhere prev(t).lost and days_since(prev(t)) <= ${v.days}\nmeasure winner = t\ncontrol strength`,
+  },
+  {
+    id: "comeback",
+    question: "How often does a team that loses map 1 still win the BO3?",
+    slots: [],
+    note: "A coin flip gives 25%.",
+    build: () => "series bo3\npov t = any\nwhere map[1].winner != t\nmeasure winner = t",
+  },
+  {
+    id: "favourite",
+    question: "How often does the higher-rated team win a {format}?",
+    slots: [ANY_FORMAT],
+    note: "Compared with what pre-series Elo ratings expect. Ratings stay hidden; they're only a control.",
+    build: (v) => `series ${v.format}\npov t = stronger\nmeasure winner = t\ncontrol strength`,
+  },
+  {
+    id: "big-events",
+    question: "Does the map 1 winner win more often at {tier}-tier LAN events?",
+    slots: [{ key: "tier", kind: "tier", label: "tier", initial: "S" }],
+    note: "Liquipedia's event tiers, S highest.",
+    build: (v) => `series bo3 where tier = ${v.tier} and lan\nmeasure winner = map[1].winner`,
   },
   {
     id: "head-to-head",
@@ -82,55 +155,6 @@ export const TEMPLATES: Template[] = [
     slots: [TEAM, SINCE],
     note: "One row per map, each with its own interval.",
     build: (v) => `maps where ${team(v.team)} in teams and date >= ${v.since}\nmeasure winner = ${team(v.team)}\ngroup by name`,
-  },
-  {
-    id: "map-one",
-    question: "Does the team that wins map 1 win the {format}?",
-    slots: [BO35],
-    note: "A coin flip already gives 75% in a BO3 and 69% in a BO5, not 50%.",
-    build: (v) => `series ${v.format}\nmeasure winner = map[1].winner`,
-  },
-  {
-    id: "comeback",
-    question: "How often does a team that loses map 1 still win the BO3?",
-    slots: [],
-    note: "A coin flip gives 25%.",
-    build: () => "series bo3\npov t = any\nwhere map[1].winner != t\nmeasure winner = t",
-  },
-  {
-    id: "favourite",
-    question: "How often does the higher-rated team win a {format}?",
-    slots: [ANY_FORMAT],
-    note: "Compared with what pre-series Elo ratings expect. Ratings stay hidden; they're only a control.",
-    build: (v) => `series ${v.format}\npov t = stronger\nmeasure winner = t\ncontrol strength`,
-  },
-  {
-    id: "streak",
-    question: "Do teams on a winning streak of {streak}+ series win more than their strength says?",
-    slots: [{ key: "streak", kind: "number", label: "streak", initial: "3", min: 2, max: 15 }],
-    note: "Hot teams are usually strong teams; the strength baseline separates the two.",
-    build: (v) => `series\npov t = any\nwhere streak(t) >= ${v.streak}\nmeasure winner = t\ncontrol strength`,
-  },
-  {
-    id: "fatigue",
-    question: "Do teams that lost a series in the last {days} days win their next BO3 less often?",
-    slots: [{ key: "days", kind: "number", label: "days", initial: "3", min: 1, max: 30 }],
-    note: "Compared with what their ratings expect.",
-    build: (v) => `series bo3\npov t = any\nwhere prev(t).lost and days_since(prev(t)) <= ${v.days}\nmeasure winner = t\ncontrol strength`,
-  },
-  {
-    id: "momentum",
-    question: "Does the team that forces a decider by winning map 2 also win map 3?",
-    slots: [],
-    note: "Against what strength expects, so stronger teams don't pass for momentum.",
-    build: () => "series bo3\npov t = map[2].winner\nwhere score = 2-1\nmeasure map[3].winner = t\ncontrol strength",
-  },
-  {
-    id: "big-events",
-    question: "Does the map 1 winner win more often at {tier}-tier LAN events?",
-    slots: [{ key: "tier", kind: "tier", label: "tier", initial: "S" }],
-    note: "Liquipedia's event tiers, S highest.",
-    build: (v) => `series bo3 where tier = ${v.tier} and lan\nmeasure winner = map[1].winner`,
   },
   {
     id: "overtime",

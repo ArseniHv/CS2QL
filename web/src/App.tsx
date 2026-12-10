@@ -157,7 +157,7 @@ export function App() {
         </section>
 
         {error && <p className="card error-text" role="alert">{error}</p>}
-        {result && (ok ? <ResultCard result={result} /> : <Errors result={result} />)}
+        {result && (ok ? <ResultCard result={result} onRun={(q) => { setText(q); run(q, dataset); }} /> : <Errors result={result} />)}
         {ok && <MatchList result={result} />}
         {ok && <ShowSql result={result} />}
 

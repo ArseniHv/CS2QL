@@ -42,7 +42,9 @@ Replace `X` and `Y` with teams (names or aliases, such as `Vitality` or `vit`), 
 
 | You want to know | Query |
 |---|---|
-| How often a team wins | `series pov t = X where date >= D measure winner = t` |
+| How often a team wins, against what its ratings expect | `series pov t = X where date >= D measure winner = t control strength` |
+| A team against higher-rated opponents | `series pov t = X where elo(opponent(t)) > elo(t) measure winner = t control strength` |
+| A team after losing map 1 | `series bo3 pov t = X where map[1].loser = t measure winner = t control strength` |
 | A head-to-head record | `series where teams = {X, Y} measure winner = X` |
 | A team on one map | `maps where X in teams and name = M measure winner = X` |
 | A team's map pool | `maps where X in teams measure winner = X group by name` |

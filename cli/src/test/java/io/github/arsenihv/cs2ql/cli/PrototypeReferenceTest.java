@@ -30,7 +30,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Milestones 3 to 5 on the real prototype data: original example (a), Q01, gives 198/394, Q02 gives 708/904 and
+ * The reference results on the real prototype data: original example (a), Q01, gives 198/394, Q02 gives 708/904 and
  * original example (b), Q03, gives 74/466 from the CLI, with the reference intervals and baselines, and every
  * runnable example agrees with its hand-written SQL. Queries needing data the prototype lacks fail with E501.
  *
@@ -84,7 +84,7 @@ class PrototypeReferenceTest {
         assertEquals(904, q02.get("n").asInt());
     }
 
-    /** Milestone 5: the intervals and coin-flip baselines in docs/reference-results.md and docs/result-json.md. */
+    /** The intervals and coin-flip baselines in docs/reference-results.md and docs/result-json.md. */
     @Test
     void referenceIntervalsAndBaselines() throws Exception {
         Map<String, String[]> examples = HandWrittenSql.examples();

@@ -81,7 +81,7 @@ public final class QueryParser {
             String hint = null;
             if (recognizer instanceof Parser p) {
                 IntervalSet expected = e != null ? e.getExpectedTokens() : p.getExpectedTokens();
-                hint = offendingSymbol instanceof Token t ? outOfScope(t, expected) : null;
+                hint = offendingSymbol instanceof Token t ? outOfScope(t, expected, previous(p, t)) : null;
                 if (hint == null) {
                     hint = describe(expected, p.getVocabulary());
                 }
@@ -93,10 +93,17 @@ public final class QueryParser {
          * A hint for something the language doesn't have, in place of the list of expected tokens: arithmetic, a
          * second measure, or a word such as {@code order} or {@code top}. Null when the token isn't one of those.
          */
-        private static String outOfScope(Token t, IntervalSet expected) {
+        private static String outOfScope(Token t, IntervalSet expected, Token previous) {
             String text = t.getText();
             if (text == null) {
                 return null;
+            }
+            if (t.getType() == CS2QLParser.POV) {
+                return OutOfScope.POV_FIRST;
+            }
+            // `teams contains Vitality`: contains takes quoted text, and team membership is `"Vitality" in teams`.
+            if (previous != null && previous.getType() == CS2QLParser.CONTAINS && t.getType() != CS2QLParser.STRING) {
+                return OutOfScope.TEAM_IN_TEAMS;
             }
             if (List.of("-", "+", "*", "/").contains(text)) {
                 return OutOfScope.ARITHMETIC;
@@ -107,6 +114,18 @@ public final class QueryParser {
                 return OutOfScope.TWO_MEASURES;
             }
             return t.getType() == CS2QLParser.NAME ? OutOfScope.hint(text) : null;
+        }
+
+        /** The token before {@code t} on the default channel, or null at the start. */
+        private static Token previous(Parser p, Token t) {
+            org.antlr.v4.runtime.TokenStream tokens = p.getInputStream();
+            for (int i = t.getTokenIndex() - 1; i >= 0; i--) {
+                Token candidate = tokens.get(i);
+                if (candidate.getChannel() == Token.DEFAULT_CHANNEL) {
+                    return candidate;
+                }
+            }
+            return null;
         }
 
         private static String describe(IntervalSet expected, Vocabulary vocabulary) {

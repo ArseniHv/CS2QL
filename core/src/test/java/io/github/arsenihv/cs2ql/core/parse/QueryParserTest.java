@@ -145,6 +145,14 @@ class QueryParserTest {
     }
 
     @Test
+    void pointsVisitorsAtTheRightForm() {
+        assertEquals(OutOfScope.POV_FIRST,
+                firstError("maps where name = Mirage pov t = \"Spirit\" measure winner = t").hint());
+        assertEquals(OutOfScope.TEAM_IN_TEAMS,
+                firstError("series where teams contains Vitality measure winner = Vitality").hint());
+    }
+
+    @Test
     void otherSyntaxErrorsStillSayWhatWasExpected() {
         assertTrue(firstError("series where lan, tier = S measure count").hint().startsWith("Expected"));
         assertTrue(firstError("series bo3 where lan measure count banana").hint().startsWith("Expected"));

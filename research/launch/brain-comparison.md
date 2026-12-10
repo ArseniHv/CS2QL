@@ -29,9 +29,8 @@ Brain works on HLTV's data and CS2QL on Liquipedia's, so sample sizes differ. Wh
 - **The control decides the hot-hand result.** HLTV's rank updates slowly, so a team on a streak is usually better than its rank says, and the streak picks up that lag. CS2QL's Elo updates after every map, from earlier series only, so it already holds that form, and the streak adds nothing. This is worth a section in the findings post.
 - **Credit to Brain:** it labels its analyses "Our read, not a record", states its filters and coverage, declines to claim what it can't establish (5b, 6), and gives match lists with links. Questions 7 and 8 were fast and exact.
 
-## Actions for CS2QL
+## What changed in CS2QL as a result
 
-1. **Done:** the Major finding said "main events only", which misdescribes Liquipedia's scope (every stage, qualifiers excluded). Fixed in `docs/findings.md` and the post drafts.
-2. **Proposed:** when W111 applies and the gap between observed and expected is smaller than the model's known bias (about 2 points), the verdict should lead with "within the strength model's known bias: no clear sign of a difference", and keep the p-value. Today questions 5 and 6 print "lower/higher than expected; chance alone rarely gives a gap this large" before the caveat. A reader can take that as a finding, and these are exactly the fatigue and hot-hand questions people will ask on launch day. It needs a `docs/decisions.md` entry. Milestone 10 is the real fix.
-3. **For the findings post:** the agreement in questions 7 and 8, and the hot-hand contrast (control by rank against control by Elo). Quote Brain's numbers with attribution, and don't frame it as "better than HLTV".
-4. **No data fix needed:** every gap is explained by coverage or definitions.
+- The Major finding said "main events only", which misdescribes Liquipedia's scope (every stage, qualifiers excluded). `docs/findings.md` now says so.
+- Under W111, a gap smaller than the strength model's known bias (about 2 points) now reads "no clear sign of a difference", with the p-value kept. Before, the fatigue and hot-hand questions (5 and 6) led with "lower/higher than expected", which reads as a finding (`docs/decisions.md`).
+- No data fix was needed: every gap is explained by coverage or definitions.

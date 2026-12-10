@@ -30,7 +30,7 @@ import org.junit.jupiter.api.TestFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Milestone 2's done-criterion: the prototype loaded by the Java ingest, queried with the hand-written SQL from
+ * The prototype loaded by the Java ingest, queried with the hand-written SQL from
  * docs/examples.md, gives exactly the numbers in docs/reference-results.md.
  *
  * <p>The prototype CSV can't be committed (bo3.gg data, research only), so this test is skipped where the file is

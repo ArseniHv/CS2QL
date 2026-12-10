@@ -64,8 +64,25 @@ export function readVerdict(verdict: string): VerdictText {
     title = "No baseline to compare with";
   }
   const short = { higher: "higher", lower: "lower", "no-difference": "no clear difference", none: "–" }[reading];
-  const sentence = v.length === 0 ? "" : v.charAt(0).toUpperCase() + v.slice(1) + (/[.!?]$/.test(v) ? "" : ".");
+  // Warning codes such as "(W111)" mean nothing on the card; the warnings list carries them.
+  const plain = v.replace(/\s*\(W\d{3}\)/g, "");
+  const sentence = plain.length === 0 ? "" : plain.charAt(0).toUpperCase() + plain.slice(1) + (/[.!?]$/.test(plain) ? "" : ".");
   return { reading, strength, title, short, sentence };
+}
+
+const ROLES = /^(any|winner|loser|stronger|weaker|picker|map\[\d+\]\.(winner|loser|picker))$/;
+
+/**
+ * The team a query follows when its pov is one named team (`pov t = "MOUZ"`), from the canonical form; null for a
+ * role such as `any` or `stronger`, or with no pov. Against a coin flip, such a team's record mostly says how strong
+ * the team is, so the card offers the ratings comparison instead of leading with "higher than chance".
+ */
+export function namedTeamPov(canonical: string | null | undefined): string | null {
+  const m = canonical?.match(/^pov \w+ = (.+)$/m);
+  if (!m) return null;
+  const value = m[1].trim();
+  if (ROLES.test(value)) return null;
+  return value.startsWith('"') ? value.slice(1, -1).replace(/\\(.)/g, "$1") : value;
 }
 
 /** A group key as a short label: {"lan": true, "tier": "S"} -> "lan = true, tier = S". The missing-key group is null. */

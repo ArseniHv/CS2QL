@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** Every example plans, {@code control strength} included (E901 is gone since Milestone 5). */
+/** Every example plans, {@code control strength} included. */
 class PlannerTest {
 
     private static List<String> codes(List<Diagnostic> ds) {
