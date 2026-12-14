@@ -37,7 +37,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Differential tests: each example Milestone 3 can run is compiled and executed, and must give exactly what its
+ * Differential tests: each example is compiled and executed, and must give exactly what its
  * hand-written SQL in docs/examples.md gives on the same data. The data is synthetic and seeded, so this runs in CI.
  */
 class DifferentialTest {

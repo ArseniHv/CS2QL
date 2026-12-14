@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 import org.flywaydb.core.Flyway;
 
 /**
- * The web app's schema and its database role (Milestone 7).
+ * The web app's schema and its database role.
  *
  * <p>The API connects as its own role, never as the owner. That role can read every dataset version and can read
  * and add permalinks, nothing else: no DDL, no writes to data, and a statement timeout and connection limit set on

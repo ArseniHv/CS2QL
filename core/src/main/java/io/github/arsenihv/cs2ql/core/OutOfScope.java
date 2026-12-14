@@ -15,6 +15,13 @@ public final class OutOfScope {
             + "Scores are written without spaces: `2-1`.";
     public static final String TWO_MEASURES = "A query has one measure. Run a second query, or split this one "
             + "with `group by`.";
+    public static final String ROLE_AS_VALUE = "`stronger` and `weaker` are pov roles, not values: write "
+            + "`pov t = stronger`. To compare a team you name with its opponent, write `elo(opponent(t)) > elo(t)` "
+            + "(the opponent is rated higher).";
+    public static final String TEAM_IN_TEAMS = "`contains` matches part of an event name: `event contains \"Major\"`. "
+            + "For a team playing in the series, write `\"Vitality\" in teams`.";
+    public static final String POV_FIRST = "`pov` comes right after the first line, before `where`: "
+            + "`maps pov t = \"Spirit\" where name = Mirage measure winner = t`.";
     static final String ORDERING = "Ordering and top-N lists aren't in the language. `group by` gives each group "
             + "its own row and interval, so compare the groups there.";
 

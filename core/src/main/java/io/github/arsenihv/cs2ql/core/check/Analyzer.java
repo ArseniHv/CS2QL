@@ -383,7 +383,9 @@ public final class Analyzer {
     private TExpr contains(Expr.Contains c) {
         TExpr left = check(c.left(), null);
         if (!left.type().isError() && left.type().kind() != Kind.TEXT) {
-            error("E202", "`contains` works on text, such as `event`, not " + left.type().describe() + ".", null,
+            error("E202", "`contains` works on text, such as `event`, not " + left.type().describe() + ".",
+                    left.type().kind() == Kind.SET && left.type().describe().contains("Team") ? OutOfScope.TEAM_IN_TEAMS
+                            : null,
                     c.span());
         }
         return new TExpr.Contains(left, c.text().value(), c.span());
@@ -711,7 +713,9 @@ public final class Analyzer {
             }
             case Catalog.TeamLookup.Unknown u -> {
                 String outOfScope = quoted ? null : OutOfScope.hint(text);
-                if (outOfScope != null) {
+                if (!quoted && (text.equals("stronger") || text.equals("weaker"))) {
+                    error("E102", "`" + text + "` is a pov role, not a team.", OutOfScope.ROLE_AS_VALUE, span);
+                } else if (outOfScope != null) {
                     // A bare word that isn't a team is usually a field the language doesn't have (`stage`, `player`).
                     error("E101", "Unknown field `" + text + "`.", outOfScope, span);
                 } else if (!quoted && looksLikeVariable(text)) {

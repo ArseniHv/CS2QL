@@ -73,7 +73,7 @@ A-tier maps are barely better than a coin flip. That may be a small, mixed sampl
 
 ## Checks in SQL on `lp_cdb1a611b566`
 
-Observed and expected rates use the SQL patterns from `docs/examples.md`. Intervals and p-values come in Milestone 5, so these are point estimates.
+Observed and expected rates use the SQL patterns from `docs/examples.md`. These checks ran before the statistics layer existed, so they are point estimates without intervals.
 
 | Query | Rows | Observed | Expected from ratings |
 |---|---|---|---|
@@ -83,7 +83,7 @@ Observed and expected rates use the SQL patterns from `docs/examples.md`. Interv
 
 - **Q01:** the map 1 winner's 49.5% is exactly what strength predicts. There's no sign of momentum beyond team strength.
 - **Q05:** teams coming off a recent loss do slightly better than expected. There's no sign of fatigue.
-- **Series odds:** the model's BO3 chance, p²(3 − 2p), overstates the favourite by about 2 points (66.5% expected, 64.5% observed), although map-level calibration is good. The formula assumes independent maps. They aren't: the underdog picks its best map. Milestone 5 should either correct series-level baselines or warn about this.
+- **Series odds:** the model's BO3 chance, p²(3 − 2p), overstates the favourite by about 2 points (66.5% expected, 64.5% observed), although map-level calibration is good. The formula assumes independent maps. They aren't: the underdog picks its best map. Queries warn about this (W111) instead of correcting it; `docs/decisions.md` says why.
 
 Coverage: 103,831 ratings are stored. Both teams are established in 45,478 of 64,464 series (70.5%). The rest are excluded from strength-controlled queries and counted.
 

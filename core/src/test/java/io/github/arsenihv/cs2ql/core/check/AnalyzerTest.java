@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.arsenihv.cs2ql.core.Diagnostic;
 import io.github.arsenihv.cs2ql.core.ExamplesFile;
+import io.github.arsenihv.cs2ql.core.OutOfScope;
 import io.github.arsenihv.cs2ql.core.Span;
 import io.github.arsenihv.cs2ql.core.TestCatalogs;
 import io.github.arsenihv.cs2ql.core.parse.QueryParser;
@@ -62,6 +63,11 @@ class AnalyzerTest {
         assertTrue(only("series pov t = any where player = \"ZywOo\" measure winner = t", c, "E101").hint()
                 .startsWith("Player statistics"));
         assertTrue(only("maps measure pistol_won", c, "E101").hint().startsWith("Round-level"));
+        Diagnostic role = only("series pov t = \"Vitality\" where opponent(t) = stronger measure winner = t", c, "E102");
+        assertEquals("`stronger` is a pov role, not a team.", role.message());
+        assertEquals(OutOfScope.ROLE_AS_VALUE, role.hint());
+        assertEquals(OutOfScope.TEAM_IN_TEAMS,
+                only("series where teams contains \"Vitality\" measure count", c, "E202").hint());
         assertTrue(only("series pov t = any where last_meeting(t).won measure winner = t", c, "E101").hint()
                 .startsWith("There's no last-meeting"));
         assertTrue(only("series pov t = any where streek(t) >= 2 measure count", c, "E101").hint()

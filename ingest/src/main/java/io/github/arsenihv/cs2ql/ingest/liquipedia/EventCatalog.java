@@ -41,7 +41,7 @@ public final class EventCatalog {
         this.ownerOfPage = ownerOfPage;
     }
 
-    /** Lists events and match pages through the request cache (the Milestone 2 path). */
+    /** Lists events and match pages through the request cache (the legacy offline build). */
     public static EventCatalog load(LiquipediaClient client) {
         Map<String, Set<String>> cats = new TreeMap<>();
         paged(client::get, eventsQuery(), page -> addCategories(cats, page), "pages");

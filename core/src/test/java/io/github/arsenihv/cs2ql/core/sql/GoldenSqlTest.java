@@ -21,15 +21,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * Golden SQL: the exact text "Show SQL" gives for each example Milestone 3 can run, plus a few queries that cover
+ * Golden SQL: the exact text "Show SQL" gives for each example, plus a few queries that cover
  * exclusions and computed keys. A change to the generator shows up here as a diff to review. To accept new output,
  * run {@code gradlew.bat :core:test -PupdateGolden=true} and read the diff before committing.
  */
 class GoldenSqlTest {
 
     /**
-     * Every example. Q05, Q12, Q13 and Q14 also appear in {@code EXTRA} without {@code control strength}, from before
-     * Milestone 5.
+     * Every example. Q05, Q12, Q13 and Q14 also appear in {@code EXTRA} without {@code control strength}, so the
+     * plain SQL shape stays covered too.
      */
     static final List<String> EXAMPLES = List.of("Q01", "Q02", "Q03", "Q04", "Q05", "Q06", "Q07", "Q08", "Q09", "Q10",
             "Q11", "Q12", "Q13", "Q14", "Q15", "Q16", "Q17", "Q18", "Q19", "Q20");

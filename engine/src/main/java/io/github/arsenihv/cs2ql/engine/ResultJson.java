@@ -13,7 +13,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The Result JSON from docs/result-json.md. Fields come in the contract's order, and a value that doesn't apply is
- * null, never left out. Until Milestone 5, {@code ci} and {@code baseline} are null.
+ * null, never left out.
  */
 public final class ResultJson {
 

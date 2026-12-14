@@ -1,5 +1,5 @@
 import type { Diagnostic, Numbers, ResultJson } from "./api";
-import { barPosition, count, groupLabel, headline, pct, pValue, readVerdict, stratumLabel, unit } from "./format";
+import { barPosition, count, groupLabel, headline, namedTeamPov, pct, pValue, readVerdict, stratumLabel, unit } from "./format";
 
 /** The interval as a bar on 0–100%, with the baselines marked. Rates only. */
 function CiBar({ r }: { r: Numbers }) {
@@ -111,13 +111,15 @@ function Strata({ r }: { r: Numbers }) {
 }
 
 /** N, rate, interval, baseline, strength check, warnings and date range: everything a number needs to be read. */
-export function ResultCard({ result }: { result: ResultJson }) {
+export function ResultCard({ result, onRun }: { result: ResultJson; onRun?: (query: string) => void }) {
   const r = result.result!;
   const kind = result.measure!.kind;
   const range = result.dataset?.date_range;
   const rows = unit(result.grain, result.rows_independent);
   const verdict = r.baseline ? readVerdict(r.baseline.verdict) : null;
   const groupsUseStrength = (result.groups ?? []).some((g) => g.baseline?.strength != null);
+  // A named team against a coin flip: "higher than chance" only says the team is good, so ask the better question.
+  const team = r.baseline?.strength == null && !groupsUseStrength ? namedTeamPov(result.query.canonical) : null;
   return (
     <section className="card result" aria-live="polite">
       <div className="headline">
@@ -138,7 +140,22 @@ export function ResultCard({ result }: { result: ResultJson }) {
           <dt>Likely range</dt><dd><Interval r={r} /></dd>
         </dl>
       )}
-      {verdict && (
+      {verdict && team && (
+        <div className="verdict reading-none">
+          <p className="verdict-title">{team}'s record. Is it more than its strength explains?</p>
+          <p className="verdict-sentence small">
+            Good teams beat a coin flip almost by definition, so the 50% line says little about one team.
+            Ratings before each series say what a team of that strength usually wins.
+          </p>
+          {onRun && (
+            <button className="secondary" onClick={() => onRun(`${result.query.text.trimEnd()}
+control strength`)}>
+              Compare with what ratings expect
+            </button>
+          )}
+        </div>
+      )}
+      {verdict && !team && (
         <div className={`verdict reading-${verdict.reading}`}>
           <p className="verdict-title">{verdict.title}</p>
           <p className="verdict-sentence small">{verdict.sentence}</p>

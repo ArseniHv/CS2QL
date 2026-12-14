@@ -1,6 +1,6 @@
 # Example queries
 
-Twenty questions, each written as a CS2QL query with the SQL it should compile to. The SQL is hand-written against `db/src/main/resources/db/migration/V1__schema.sql`, and `research/m1/run_examples.py` runs every block on PostgreSQL 18 with the prototype data loaded. The result lines below come from that run. Milestone 3 uses these as differential tests: compiled query vs this SQL on the same data.
+Twenty questions, each written as a CS2QL query with the SQL it should compile to. The SQL is hand-written against `db/src/main/resources/db/migration/V1__schema.sql`, and `research/m1/run_examples.py` runs every block on PostgreSQL 18 with the prototype data loaded. The result lines below come from that run. The differential tests compare each compiled query with this SQL on the same data.
 
 **Conventions**
 

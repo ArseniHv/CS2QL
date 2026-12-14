@@ -1,6 +1,6 @@
 # Reference results
 
-These numbers come from the prototype CSV, and the product must reproduce them. Milestone 3 is done only when query (a) gives 198/394. Never change a number here to make a test pass without an entry in `docs/decisions.md` explaining why.
+These numbers come from the prototype CSV, and the product must reproduce them. The reference tests check them on every local build (query (a) gives 198/394). Never change a number here to make a test pass without an entry in `docs/decisions.md` explaining why.
 
 ## Source and validation
 

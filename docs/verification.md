@@ -139,7 +139,7 @@ What it shows:
 - **Throughput is about 5 to 7 requests a second,** set by the database: Neon's free compute is the bottleneck, not Cloud Run.
 - **Cold starts.** After 15 minutes without traffic, Cloud Run stops the instance. Measured on 2026-12-05 after 15.5 minutes idle: the API process started in 2.5 s (Spring 1.94 s, with the class-data archive and Cloud Run's start-up CPU boost), the first page load took 3.2 s against 0.2 s warm, and the first database call took 1.3 s, including Neon waking up. So the first visitor after a quiet spell waits about 3 s for the page.
 
-The 504 test queries are in the live usage counts for 2026-12-05, from one visitor; subtract them when quoting usage. Tuning the limit and the wait is a Milestone 9 item for after the launch.
+The 504 test queries are in the live usage counts for 2026-12-05, from one visitor; subtract them when quoting usage. The limit and the wait are left as they are until real traffic shows a need.
 
 ## Security checks
 
