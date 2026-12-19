@@ -12,9 +12,9 @@ measure winner = map[1].winner
 ```
 
 ```
-dataset   lp_5786f7df2c0b, rows from 2023-09-27 to 2026-11-18
-result    35127 of 43778 = 80.24%
-95% CI    79.86% to 80.61% (wilson)
+dataset   lp_46f22765d82a, rows from 2023-09-27 to 2026-12-06
+result    35508 of 44267 = 80.21%
+95% CI    79.84% to 80.58% (wilson)
 baseline  coin flip 75.00%, p = 0
 verdict   higher than the coin-flip baseline of 75.0%; chance alone rarely gives a gap this large (p < 0.0001)
 ```
@@ -28,12 +28,12 @@ The baseline is 75%, not 50%. Even if every map were a coin flip, the map 1 winn
 - **Honest statistics.** Every rate has N, a 95% interval (Wilson, or a cluster bootstrap over series when rows aren't independent), a coin-flip baseline worked out from the format, and with `control strength` an expected rate from pre-series Elo. Many groups get a Benjamini-Hochberg correction. Rows with missing data are counted and reported, never silently dropped. Verdicts say "consistent with" or "no sign of" and never claim causes.
 - **Evidence.** The list of matches behind each number, both generated SQL queries with their parameters, the canonical form of the query, and a permanent link.
 
-A few more queries, on Liquipedia data from September 2023 to November 2026:
+A few more queries, on Liquipedia data from September 2023 to December 2026:
 
 | Question | Query | Result |
 |---|---|---|
-| Once a BO3 goes to a decider, does winning map 1 still matter? | `series bo3 where score = 2-1 measure winner = map[1].winner` | 49.4% (8,448 of 17,099), consistent with a coin flip (p = 0.12) |
-| Does the map 2 winner carry momentum into the decider? | `series bo3 pov t = map[2].winner where score = 2-1 measure map[3].winner = t control strength` | 50.4% against 50.5% expected from Elo (p = 0.80): no sign of momentum |
+| Once a BO3 goes to a decider, does winning map 1 still matter? | `series bo3 where score = 2-1 measure winner = map[1].winner` | 49.4% (8,535 of 17,294), consistent with a coin flip (p = 0.09) |
+| Does the map 2 winner carry momentum into the decider? | `series bo3 pov t = map[2].winner where score = 2-1 measure map[3].winner = t control strength` | 50.5% against 50.6% expected from Elo (p = 0.87): no sign of momentum |
 | Do teams on a 3+ win streak win more than their strength says? | `series pov t = any where streak(t) >= 3 measure winner = t control strength` | 54.6% against 55.9% expected: no sign of a hot hand |
 
 ### Question templates
@@ -90,7 +90,7 @@ flowchart LR
 - **Data** (`ingest`): a Liquipedia adapter (balanced-brace wikitext parsing, team codes resolved per date, forfeits and `Default` maps rejected with named reasons) and a monthly refresh that re-reads changed revisions and stops when many old series change. A dataset version is a content hash (`lp_<hash>`) and is never edited once loaded. See [docs/ingest.md](docs/ingest.md) and [docs/elo.md](docs/elo.md).
 - **API and web** (`api`, `web`): thin Spring Boot endpoints over the same engine as the CLI, with rate limits, a restricted database role and permalinks, plus a React app with inline compiler errors. See [docs/api.md](docs/api.md).
 
-How it's checked: differential tests against hand-written SQL, jqwik property tests against an independent evaluator on generated datasets, golden SQL files, and the [reference results](docs/reference-results.md), all on real PostgreSQL through Testcontainers. See [docs/verification.md](docs/verification.md). The [technical write-up](docs/writeup.md) covers the compiler design and the hardest SQL problem.
+How it's checked: differential tests against hand-written SQL, jqwik property tests against an independent evaluator on generated datasets, and golden SQL files, all on real PostgreSQL through Testcontainers. The [reference results](docs/reference-results.md) from the prototype dataset are checked on local builds only, because that CSV can't be committed. See [docs/verification.md](docs/verification.md). The [technical write-up](docs/writeup.md) covers the compiler design and the hardest SQL problem.
 
 As an outside check, ten questions went to both CS2QL and HLTV's AI assistant, HLTV Brain ([comparison](research/launch/brain-comparison.md)). Vitality's head-to-head against Spirit and its per-map record since 2025 matched exactly, series for series and map for map, and the headline rates agreed within about a point, even though the two use different data sources. CS2QL answered in seconds, where Brain took 15 to 170 seconds.
 
@@ -121,7 +121,7 @@ CS2QL is narrower than those sites: series and map results only, with no rounds,
 
 ## Data and credits
 
-- Match and map results: [Liquipedia](https://liquipedia.net/counterstrike/Main_Page) contributors, CC BY-SA 3.0, through its public API at no more than one request every two seconds.
+- Match and map results: [Liquipedia](https://liquipedia.net/counterstrike/Main_Page) contributors, CC BY-SA 3.0, through its public API at no more than one request every 2.5 seconds.
 - Cross-check: [Counter-Strike Pro Matches](https://www.kaggle.com/datasets/ektarr/counter-strike-pro-matches) by Maxim (Kaggle `ektarr`), CC BY-SA 4.0. The uploader says the data was collected from [cybersport.ru](https://cybersport.ru/).
 - Prototype map picks (research and tests only): [lc-leonardo/cs2-match-prediction](https://github.com/lc-leonardo/cs2-match-prediction), data from bo3.gg.
 
